@@ -69,18 +69,43 @@ function lyricLine(puzzle,stage){
   return words.map((word,i)=>open.has(i)?word:"____").join(" ");
 }
 const noLyrics=new Set();
-async function puzzleFor(t){
+const retryLyrics={lrc:0,ovh:0};
+async function lyricsRequest(provider,url){
+  if(Date.now()<retryLyrics[provider])return null;
+  try{
+    const res=await fetch(url,{signal:AbortSignal.timeout(3600)});
+    if(res.status===429){
+      const limit=res.headers.get("Retry-After");
+      const seconds=Number(limit)||((Date.parse(limit)-Date.now())/1000)||60;
+      retryLyrics[provider]=Date.now()+Math.max(60,seconds)*1000;
+      return null;
+    }
+    if(res.status===404)return [];
+    if(!res.ok)return null;
+    return await res.json();
+  }catch{return null;}
+}
+async function puzzleFor(t,riddle=false){
   const title=t.title_short||t.title;
   const params=new URLSearchParams({artist_name:t.artist.name,track_name:title});
-  const rows=await requestList("https://lrclib.net/api/search?"+params);
-  for(const row of rows){
+  const rows=await lyricsRequest("lrc","https://lrclib.net/api/search?"+params);
+  const make=text=>riddle?lyricRiddle(text):lyricPuzzle(text,title);
+  for(const row of Array.isArray(rows)?rows:[]){
     if(!row.plainLyrics||row.instrumental||norm(row.artistName)!==norm(t.artist.name)||
        norm(row.trackName)!==norm(title))continue;
     if(t.duration&&row.duration&&Math.abs(t.duration-row.duration)>15)continue;
-    const puzzle=lyricPuzzle(row.plainLyrics,title);
-    if(puzzle)return puzzle;
+    const puzzle=make(row.plainLyrics);
+    if(puzzle)return {...puzzle,provider:"LRCLIB"};
   }
-  noLyrics.add(t.id);
+  const parts=[t.artist.name,title].map(encodeURIComponent);
+  const backup=await lyricsRequest("ovh","https://api.lyrics.ovh/v1/"+parts.join("/"));
+  if(backup?.lyrics){
+    const text=backup.lyrics.replace(/^Paroles de la chanson .*? par .*?(?:\r?\n|$)/i,"");
+    const puzzle=make(text);
+    if(puzzle)return {...puzzle,provider:"Lyrics.ovh"};
+  }
+  // A provider timeout or rate limit must not mark a track permanently unavailable.
+  if(rows&&backup)(riddle?noRiddle:noLyrics).add(t.id);
 }
 function artistAnswers(t,aliases){
   const names=[t.artist.name,...(t.contributors||[]).filter(c=>c.role==="Main"||c.role==="Featured").map(c=>c.name)];

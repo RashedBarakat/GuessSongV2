@@ -279,3 +279,46 @@ h1{font-size:18px}.logo{display:none}.stat svg.ico{display:none}.actions button{
 #pkGrid .ac:focus-visible{outline-offset:-3px}
 #pkGrid .ac small{display:block}
 @media(max-width:560px){.folders{grid-template-columns:1fr;gap:8px}.folder{min-height:68px}.folderCheck{flex-basis:44px}.folder button{padding:9px 12px 9px 0;font-size:16px}.folder small{margin-top:2px}.folder svg.ico{width:36px;height:36px;padding:8px}#tabs{font-size:13px;gap:2px}.actions svg.ico{width:14px;height:14px}}
+
+/* Mode picker and puzzle surfaces */
+#changeMode{margin:18px 24px 0;background:var(--soft);color:#2538d8;border-radius:13px;padding:11px 15px;justify-content:flex-start;text-align:left}
+#changeMode:hover{background:#e2e6ff}
+#modeName{font-size:17px;letter-spacing:-.02em}
+#changeMode small{margin-left:auto;font-size:13px}
+#changeMode+.runline{padding:13px 28px;min-height:0}
+#modes{width:min(94vw,710px);padding:22px;max-height:90dvh}
+.modeHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#closeModes{background:var(--card2);font-size:22px;padding:4px 12px}
+#presetList,#choices{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+#presetList button,#choices button,#dateBoard button,#bonusAnswer button{border:1px solid var(--line);text-align:left;justify-content:flex-start;background:white;overflow-wrap:anywhere}
+#presetList button{padding:13px;gap:12px}
+#presetList small{display:block;margin-top:3px;font-weight:400;color:#565e75;font-size:13px}
+#presetList svg{color:var(--acc)}
+#presetList [aria-pressed=true],#dateBoard [aria-pressed=true],#presetList button:hover,#choices button:hover:enabled,#bonusAnswer button:hover{background:var(--soft);border-color:#9da8fa;color:#2538d8}
+#modes p{font-size:13px;margin:14px 0 0;color:var(--mut)}
+#choices{margin:16px 0 8px}
+#choices button{justify-content:center;text-align:center;min-height:50px}
+#choices .wrong{background:#fff0f2;color:#aa192c;opacity:.8;text-decoration:line-through}
+body:is([data-puzzle=choice],[data-puzzle=timeline]) .entry,body[data-puzzle=timeline] .transport,.card:has(.revealed) .entry{display:none}
+#coverBoard{display:grid;grid-template-columns:repeat(5,1fr);width:min(216px,70%);position:relative;aspect-ratio:1;overflow:hidden;border-radius:12px;box-shadow:0 8px 20px #26356625}
+#coverBoard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#coverBoard i{background:#4451db;position:relative;border:1px solid #ffffff22;transition:opacity .4s}
+#coverBoard i:nth-of-type(even){background:#5362f3}
+#dateBoard{width:min(95%,450px);display:grid;gap:8px;text-align:center}
+#dateBoard strong{margin-bottom:4px;font-size:20px}
+#dateBoard button{gap:12px;width:100%;padding:9px 13px}
+#dateBoard button b{background:#e7ebff;color:#2730d1;border-radius:50%;padding:3px;min-width:26px;text-align:center}
+#dateBoard .primary{justify-content:center;color:white;background:var(--acc)}
+#bonusAnswer{display:grid;gap:6px;text-align:center;margin:12px auto;line-height:1.5;font-size:18px;font-weight:600}
+#bonusAnswer button{font-size:14px}
+#wordHints{letter-spacing:.06em;white-space:pre-wrap;word-spacing:5px;color:#283ea4;font-size:17px;margin-top:14px;overflow-wrap:anywhere}
+#hint[hidden]+#skip{margin-right:auto}
+@media(max-width:600px){
+ #changeMode{margin:10px 10px 0;padding:9px 10px}
+ #modeName{font-size:15px}#changeMode small{font-size:12px}#changeMode+.runline{padding:10px 15px}
+ #modes{padding:12px}#presetList,#choices{gap:7px}
+ #presetList button{padding:11px 8px;align-items:flex-start;font-size:14px}
+ #presetList small{font-size:12px}#presetList svg{display:none}
+ #coverBoard{width:min(174px,68%)}#choices button{padding:7px;font-size:14px}
+ #line{font-size:20px;margin-top:10px}#clue{padding:10px 16px}#dateBoard button{font-size:14px}
+}

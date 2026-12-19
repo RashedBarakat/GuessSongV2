@@ -26,6 +26,7 @@
   </header>
 
   <section class="card">
+    <button id="changeMode" aria-haspopup="dialog"><i data-icon="audio"></i><span id="modeName">Classic</span><small>Change mode ⌄</small></button>
     <div class="runline"><span id="position"></span><div id="dots"></div><button id="summary"><i data-icon="history"></i> Recap</button></div>
     <div class="stage">
       <div id="backdrop"></div>
@@ -45,7 +46,8 @@
           <div class="face back"><img id="art" alt="Album cover"></div>
         </div>
       </div>
-      <div id="clue" hidden><small>LYRICS FROM LRCLIB</small><div id="line" dir="auto"></div></div>
+      <div id="coverBoard" hidden></div><div id="dateBoard" hidden></div>
+      <div id="clue" hidden><small>LYRICS FROM LRCLIB</small><div id="line" dir="auto"></div><div id="wordHints" dir="auto" hidden></div></div>
       <div id="mystery">MYSTERY TRACK</div>
       <div id="reveal"><b id="rt" dir="auto"></b><span id="ra" dir="auto"></span><div id="ral"></div><a id="dzlink" href="#" target="_blank" rel="noopener">Listen on Deezer ↗</a></div>
       <div id="eq" hidden></div>
@@ -55,6 +57,7 @@
         <button id="play"><span id="playIc">▶</span><span id="playLbl">Loading…</span></button>
         <div class="timeline"><div class="bars" id="bars"></div><div class="timebar"><span id="tcur">0:00</span><span id="tinfo">1s unlocked</span></div></div>
       </div>
+      <div id="bonusAnswer" hidden></div><div id="choices" hidden></div>
       <div class="entry"><i data-icon="music"></i><input id="guess" maxlength="180" aria-label="Song title" dir="auto" placeholder="Enter the song title…" autocomplete="off" spellcheck="false">
         <button id="go">Guess <i data-icon="arrow"></i></button></div>
       <div class="actions">
@@ -76,15 +79,15 @@
     <section class="settings">
       <h2><i data-icon="sliders"></i>Game settings</h2>
           <label><span><i data-icon="cup"></i>Challenge</span><select id="length" aria-label="Challenge length">
-      <option value="10">10 songs</option><option value="50">50 songs</option>
-      <option value="100">100 songs</option><option value="0">Unlimited</option>
+      <option value="10">10 rounds</option><option value="50">50 rounds</option>
+      <option value="100">100 rounds</option><option value="0">Unlimited</option>
     </select></label>
-    <label><span><i data-icon="audio"></i>Audio</span><select id="mode" aria-label="Game mode">
-      <option value="classic">Classic</option><option value="instrumental">Instrumental</option>
-      <option value="vocals">Vocals only</option><option value="silent" hidden disabled>Text only</option>
+    <label><span><i data-icon="audio"></i>Audio</span><select id="mode" aria-label="Audio style">
+      <option value="classic">Classic</option><option value="reverse">Reverse</option><option value="mix" hidden disabled>Mix</option><option value="instrumental">Instrumental</option>
+      <option value="vocals">Vocals only</option><option value="silent" hidden disabled>Visual</option>
     </select></label>
     <label><span><i data-icon="music"></i>Guess</span><select id="target" aria-label="Guessing mode">
-      <option value="title">Song title</option><option value="artist">Artist</option><option value="lyrics">Lyrics</option>
+      <option value="title">Song title</option><option value="artist">Artist</option><option value="lyrics">Lyrics</option><option value="false">False Lyrics</option><option value="cover">Album Cover</option><option value="timeline">Artist Timeline</option><option value="choice">Multiple Choice</option><option value="double">Double Trouble</option>
     </select></label>
     <label><span><i data-icon="calendar"></i>Era</span><select id="era" aria-label="Release decade">
       <option value="0">All years</option><option value="2020">2020s</option>
@@ -99,6 +102,7 @@
     <label class="vol"><i data-icon="volume"></i><input aria-label="Volume" type="range" id="vol" min="0" max="1" step="0.01"></label>
   </footer>
 </main>
+<dialog id="modes"><div class="modeHead"><h2>Choose a game</h2><button id="closeModes" aria-label="Close">×</button></div><div id="presetList"></div><p>Switching games keeps your score and completed songs.</p></dialog>
 <dialog id="recap"><h2 id="recapTitle"></h2><div id="total"></div><ul id="tracklist"></ul><button id="resume" class="sec">Back to game</button></dialog>
 <dialog id="help">
   <h2>How to play</h2>
@@ -109,6 +113,10 @@
     <li>Wrong or skipped? You unlock a longer clip.</li>
     <li>Choose Artist to name the performer. In Lyrics, guess the song title from a line with hidden words. Each miss reveals more words.</li>
     <li>Era uses the catalog release year, which may reflect a reissue. Verified Audius releases supplement the artist catalog. To add independent tracks, enable Audius Trending in Artists.</li>
+    <li>Use Change mode to switch games. False Lyrics uses English and Arabic tracks. Type the real words behind the paraphrase. Album Cover asks for the album title.</li>
+    <li>Artist Timeline uses the release months listed in the catalog. Tap the songs in order, then check once for five points. Reissues can have later dates.</li>
+    <li>Double Trouble mixes two clips. Submit both titles in any order. Each pair or timeline counts as one round.</li>
+    <li>Multiple Choice offers a 50/50 hint. Choosing all the wrong titles ends the round.</li>
     <li>Small typos are OK. An artist hint costs one try.</li>
     <li>Choose 10, 50, 100 or Unlimited. Extend a challenge without repeating completed songs, or tap New run to reset.</li>
     <li>Instrumental and Vocals only use on-device audio separation. The first use downloads about 95 MB. Some sound can bleed through.</li>
@@ -146,6 +154,8 @@
 <script src="songs.js"></script>
 <script src="catalog.js"></script>
 <script src="providers.js"></script>
+<script src="modes.js"></script>
+<script src="false-lyrics.js"></script>
 <script>
 const STEPS=[1,3,5,15,30], API=p=>"/.netlify/functions/deezer?path="+encodeURIComponent(p);
 const $=id=>document.getElementById(id);
@@ -272,8 +282,7 @@ let generation=0, log=[], seen=new Set();
 let era=store.get("era",0),target=store.get("target","title");
 function syncSettings(){
   $("era").value=era;$("target").value=target;
-  $("mode").disabled=target==="lyrics";
-  $("mode").value=target==="lyrics"?"silent":mode;
+  reflectMode();
 }
 for(const id of ["era","target"])$(id).onchange=()=>{
   era=Number($("era").value);target=$("target").value;
@@ -283,7 +292,8 @@ for(const id of ["era","target"])$(id).onchange=()=>{
 const options=[10,50,100,0];
 let goal=store.get("length",10),mode=store.get("mode","classic");
 if(!options.includes(goal))goal=10;
-if(!["classic","vocals","instrumental"].includes(mode))mode="classic";
+if(!targets.includes(target))target="title";
+if(!audioModes.includes(mode))mode="classic";
 const complete=()=>goal>0&&log.length>=goal;
 function showProgress(){
   $("length").value=goal;syncSettings();
@@ -323,11 +333,17 @@ function clearClip(){
   if(clipUrl)URL.revokeObjectURL(clipUrl);
   clipUrl=null;
 }
-async function prepareClip(track,token){
-  if(mode==="classic"||target==="lyrics")return track.preview;
+async function prepareClip(track,token,special){
+  if(visual()||(mode==="classic"&&target!=="double"))return track.preview;
   const controller=new AbortController();
   abortWork=controller;
   const signal=controller.signal;
+  if(target==="double"||mode==="reverse"){
+    setMsg(target==="double"?"Mixing two previews…":"Reversing preview…");
+    const url=await audioPuzzle(special.tracks||[track],signal);
+    if(signal.aborted||token!==generation){URL.revokeObjectURL(url);throw Error("Cancelled");}
+    abortWork=null;clipUrl=url;return url;
+  }
   setMsg(worker?"Preparing audio…":"Loading separation models · about 95 MB on first use");
   const response=await fetch(track.preview,{signal:AbortSignal.any([signal,AbortSignal.timeout(18000)])});
   if(!response.ok)throw Error("Preview unavailable");
@@ -359,9 +375,9 @@ try{
   const saved=JSON.parse(sessionStorage.getItem("gts_run"));
   if(saved){
     if([0,1,1990,2000,2010,2020].includes(saved.era))era=saved.era;
-    if(["title","artist","lyrics"].includes(saved.target))target=saved.target;
+    if(targets.includes(saved.target))target=saved.target;
     if(options.includes(saved.goal))goal=saved.goal;
-    if(["classic","vocals","instrumental"].includes(saved.mode))mode=saved.mode;
+    if(audioModes.includes(saved.mode))mode=saved.mode;
     log=saved.log;seen=new Set(saved.keys);score=saved.score;streak=saved.streak;
   }
 }catch{}
@@ -390,15 +406,16 @@ $("restart").onclick=()=>{
 $("hint").onclick=()=>{
   if(!round||done||stage>=4)return;
   $("hint").disabled=true;
-  hist("skip",target==="artist"?"Song · "+round.track.title:"Artist · "+round.track.artist.name);
+  if(target==="choice"){halfHint();return;}
+  hist("skip",target==="double"?"Artists · "+round.tracks.map(t=>t.artist.name).join(" + "):target==="artist"?"Song · "+round.track.title:"Artist · "+round.track.artist.name);
   advance();
-  setMsg(target==="lyrics"?"Artist revealed · more words unlocked":"Hint revealed · "+STEPS[stage]+"s unlocked");
+  setMsg(visual()?"Artist revealed · next clue unlocked":"Hint revealed · "+STEPS[stage]+"s unlocked");
 };
 function used(t){return unavailable.has(t.id)||(!t.indexed&&songKeys(t).some(k=>seen.has(k)));}
 
 async function newRound(){
   const token=++generation;
-  stopClip();clearClip();done=false;stage=0;round=null;results=[];showProgress();
+  stopClip();clearClip();resetPuzzle();done=false;stage=0;round=null;results=[];showProgress();
   document.body.classList.remove("lyricRound");
   $("clue").hidden=true;$("line").textContent="";
   $("hint").innerHTML=icon("bulb")+(target==="artist"?"Song":"Artist")+" hint · 1 try";
@@ -418,10 +435,28 @@ async function newRound(){
     $("next").textContent="View results";$("next").disabled=false;
     return;
   }
-  $("mystery").textContent=({classic:"MYSTERY TRACK",vocals:"VOCALS ONLY",instrumental:"INSTRUMENTAL"})[mode];
+  $("mystery").textContent=({classic:"MYSTERY TRACK",vocals:"VOCALS ONLY",instrumental:"INSTRUMENTAL",reverse:"REVERSE"})[mode];
   if(target==="artist")$("mystery").textContent="NAME THE ARTIST";
   if(target==="lyrics")$("mystery").textContent="NAME THE SONG";
   const queue=[...new Map(shuffled(SRC).map(s=>[s.v,s])).values()].filter(s=>!s.exhausted);
+  if(target==="timeline"){
+    const artists=queue.filter(s=>s.t==="artist"&&artInfo[s.v].ids.length>=2);
+    queue.splice(0,queue.length,...artists);
+  }
+  if(target==="false"){
+    const allowed=queue.filter(s=>s.t==="artist"?(riddleArtists.has(s.v)||custom.includes(s.v)):!sel.artists.length);
+    queue.splice(0,queue.length,...allowed);
+    if(!queue.length){
+      $("disc").classList.remove("loading");
+      $("playLbl").textContent="No lyric clue";
+      setMsg("False Lyrics needs English or Arabic songs. Choose more artists or start a new run.","bad");
+      $("next").textContent="Choose artists";$("next").disabled=false;return;
+    }
+  }
+  if(target==="false"&&!era){
+    const pick=queue.findIndex(s=>s.t==="artist"&&authoredTracks[s.v]?.some(id=>!seen.has("id:"+id)&&!unavailable.has(id)));
+    if(pick>0)queue.splice(!log.length||Math.random()<0.7?0:1,0,...queue.splice(pick,1));
+  }
   // The first indexed pick needs only one request, even for large libraries.
   if(!log.length&&!era&&queue[0]?.t!=="artist"){
     const first=queue.findIndex(s=>s.t==="artist");
@@ -433,7 +468,7 @@ async function newRound(){
     const fallback=queue.findIndex((s,i)=>i>0&&classic.has(s.v));
     if(fallback>1)queue.splice(1,0,...queue.splice(fallback,1));
   }
-  let errors=false, budget=12, lyricAttempts=0;
+  let errors=false, budget=12, lyricAttempts=0, specialAttempts=0;
   while(queue.length&&budget>0){
     const s=queue.shift();
     budget--;
@@ -441,10 +476,15 @@ async function newRound(){
       const list=await loadSource(s);
       if(token!==generation)return;
       const choices=shuffled(list.filter(t=>!used(t)&&(!era||!t.release_date||fitsEra(t,era))&&
-        (target!=="lyrics"||!noLyrics.has(t.id))));
+        (target!=="lyrics"||!noLyrics.has(t.id))&&(target!=="false"||!noRiddle.has(t.id))));
+      if(target==="false"&&s.t==="artist"){
+        const priority=authoredTracks[s.v]||[];
+        const rank=t=>priority.includes(t.id)?2:(testedClues[s.v]||[]).includes(t.id)?1:0;
+        choices.sort((a,b)=>rank(b)-rank(a));
+      }
       if(s.catalog?.pending||choices.length>4)queue.push(s);
       else if(!choices.length)s.exhausted=true;
-      for(const t of choices.slice(0,4)){
+      for(const t of choices.slice(0,target==="false"&&queue.length>1?1:4)){
         let full;
         try{full=t.provider==="Audius"?t:await dz("/track/"+t.id);}
         catch{if(token!==generation)return;errors=true;continue;}
@@ -461,10 +501,18 @@ async function newRound(){
           if(token!==generation)return;
           if(!puzzle)continue;
         }
+        if(["timeline","double","cover"].includes(target)&&++specialAttempts>8){budget=0;errors=true;break;}
+        if(target==="false"&&s.t!=="artist"&&!riddleIds.has(full.artist.id))continue;
+        if(target==="false"&&++lyricAttempts>6){budget=0;errors=true;break;}
+        if(target==="false")setMsg("Finding a lyric to rephrase…");
+        const special=await extraRound(full,s,list,token);
+        if(token!==generation)return;
+        if(!special)continue;
         let clip;
-        try{clip=await prepareClip(full,token);}
+        try{clip=await prepareClip(full,token,special);}
         catch{
           if(token!==generation)return;
+          if(target==="double"||mode==="reverse"){errors=true;if(++specialAttempts>6){budget=0;break;}continue;}
           $("disc").classList.remove("loading");
           $("playLbl").textContent="No clip loaded";
           setMsg("Couldn't separate this preview. Try again or choose Classic.","bad");
@@ -473,17 +521,20 @@ async function newRound(){
         }
         if(token!==generation)return;
         const arabic=GROUPS.Arabic.includes(s.v)||/[\u0621-\u064a]/.test(full.artist.name)||GROUPS.Arabic.some(a=>a.toLowerCase()===full.artist.name.toLowerCase()||artInfo[a]?.id===full.artist.id);
-        round={track:full,puzzle,arabic,extra:t._extra||[],keys:[...new Set([...(t.indexed?[]:songKeys(t)),...songKeys(full)])],sourceArtist:s.t==="artist"?s.v:null};
+        round={...special,track:full,puzzle,arabic,extra:t._extra||[],keys:[...new Set([...(t.indexed?[]:songKeys(t)),...songKeys(full)])],sourceArtist:s.t==="artist"?s.v:null};
+        if(round.tracks)round.keys=[...new Set(round.tracks.flatMap(songKeys))];
+        if(target==="cover")round.keys.push(coverKey(full));
         audio.preload=full.provider==="Audius"?"metadata":"auto";
         audio.src=clip;audio.load();
         if(puzzle){
           $("clue").hidden=false;document.body.classList.add("lyricRound");
+          $("clue").querySelector("small").textContent="LYRICS FROM "+puzzle.provider.toUpperCase();
           $("line").textContent=lyricLine(puzzle,0);
         }
 
         $("disc").classList.remove("loading");
         for(const id of ["hint","guess","go","skip"])$(id).disabled=false;
-        setMsg(puzzle?"Guess the song title from this line.":target==="artist"?"Press play and name the artist.":"Press play to hear your first clue.");updatePlay();
+        setMsg(puzzle?"Guess the song title from this line.":target==="artist"?"Press play and name the artist.":"Press play to hear your first clue.");displayPuzzle();updatePlay();
         if(log.length&&!document.querySelector("dialog[open]")&&matchMedia("(pointer:fine)").matches)$("guess").focus({preventScroll:true});
         return;
       }
@@ -492,7 +543,11 @@ async function newRound(){
   $("disc").classList.remove("loading");
   const retry=errors||queue.length;
   setMsg(retry?"No fresh preview yet. Try again or add artists.":"No more playable songs. Add artists or start a new run.","bad");
-  if(era||target==="lyrics")setMsg((target==="lyrics"?"No matching lyric clue found.":"No matching release found.")+" Try again, add artists or change the era.","bad");
+  if(era||target==="lyrics"||target==="false")setMsg((["lyrics","false"].includes(target)?"No matching lyric clue found.":"No matching release found.")+" Try again, add artists or change the era.","bad");
+  if(target==="timeline")setMsg("Choose an artist with releases in different months or change the era.","bad");
+  if(target==="double")setMsg("Two playable songs are needed. Try again or add artists.","bad");
+  if(target==="false")setMsg("No English or Arabic clue found. Try again, add artists or change the era.","bad");
+  if(target==="cover")setMsg("No fresh cover found. Try another artist or era.","bad");
   $("playLbl").textContent="No clip loaded";
   $("next").textContent=retry?"Try again":"Choose artists";
   $("next").disabled=false;
@@ -503,7 +558,7 @@ const fmt=t=>"0:"+String(Math.floor(t)).padStart(2,"0");
 function drawBars(res=[]){
   $("bars").innerHTML=STEPS.map((s,i)=>{
     let c="bar"; if(res[i]==="bad")c+=" bad"; else if(res[i]==="ok")c+=" ok"; else if(i===stage&&!done)c+=" cur"; else if(i>stage&&!done)c+=" locked";
-    return `<div class="${c}"><span class="fill"></span><span class="lbl">${target==="lyrics"&&!done?5-i+" pt":s+"s"}</span></div>`;}).join("");
+    return `<div class="${c}"><span class="fill"></span><span class="lbl">${visual()&&!done?5-i+" pt":s+"s"}</span></div>`;}).join("");
   $("tinfo").textContent=done?"Full preview":STEPS[Math.min(stage,4)]+"s unlocked";
 }
 let lastSecond=-1;
@@ -522,7 +577,7 @@ function updatePlay(){
   if(!round)label=complete()?"Challenge complete":"Loading…";
   else if(isPlaying())label=done?"Pause":"Stop";
   else label=done?"Replay preview":"Play "+STEPS[Math.min(stage,4)]+"s";
-  $("playLbl").textContent=label;$("playIc").textContent=isPlaying()?"❚❚":"▶";$("play").disabled=!round||(target==="lyrics"&&!done);
+  $("playLbl").textContent=label;$("playIc").textContent=isPlaying()?"❚❚":"▶";$("play").disabled=!round||(visual()&&!done);
 }
 
 // ---------- playback (precise clip length, starts counting once audio actually plays) ----------
@@ -558,12 +613,14 @@ function hist(type,text){
   const li=document.createElement("li");li.className=type;
   const i=document.createElement("span");i.className="hi";i.textContent=type==="ok"?"✓":type==="bad"?"✕":"⏭";
   const t=document.createElement("span");t.className="ht";t.textContent=text;
-  const g=document.createElement("span");g.className="tag";g.textContent=target==="lyrics"?"#"+(stage+1):STEPS[Math.min(stage,4)]+"s";
+  const g=document.createElement("span");g.className="tag";g.textContent=visual()?"#"+(stage+1):STEPS[Math.min(stage,4)]+"s";
   li.append(i,t,g);$("history").appendChild(li);
 }
 function advance(){
   results[stage]="bad";stage++;if(stage>=4){$("hint").disabled=true;$("skip").textContent="Give up";}
   if(stage>=STEPS.length){finish(false);return;}
+  if(round.riddle)showRiddle();
+  if(target==="cover")tileReveal();
   if(round.puzzle)$("line").textContent=lyricLine(round.puzzle,stage);
   drawBars(results);updatePlay();
 }
@@ -574,7 +631,9 @@ function finish(win){
   if(win){results[stage]="ok";score+=gained;streak++;}else{streak=0;}
   $("hint").disabled=true;
   round.keys.forEach(k=>seen.add(k));
-  log.push({title:round.track.title_short||round.track.title,artist:round.track.artist.name,win,points:win?gained:0});
+  const titles=round.tracks?.map(titleOf).join(target==="timeline"?" → ":" + ");
+  const performers=target==="double"?round.tracks.map(t=>t.artist.name).join(" + "):round.track.artist.name;
+  log.push({title:target==="cover"?round.track.album.title:titles||titleOf(round.track),artist:performers,win,points:win?gained:0});
   saveRun();
   if(complete())$("next").textContent="View results";
   played++;if(streak>best)best=streak;store.set("best",best);store.set("played",played);
@@ -592,34 +651,35 @@ function finish(win){
   renderStats(win?["score","streak","best","played"]:["streak","played"]);
   if(win){pop("score","+"+gained);confetti();sfx("win");}else sfx("lose");
   $("next").disabled=false;$("guess").disabled=true;$("go").disabled=true;$("skip").disabled=true;
-  playClip(30);
+  extraReveal();updatePlay();playClip(30);
   setTimeout(()=>$("next").focus(),60);
 }
 function submit(){
-  if(done||!round)return;
+  if(done||!round||target==="timeline"||target==="choice")return;
   const val=$("guess").value.trim();
-  if(!val){setMsg(target==="lyrics"?"Enter a title or reveal more words.":"Type a guess first — or hit Skip for more audio.");shake();return;}
+  if(!val){setMsg(visual()?"Enter a guess or reveal more.":"Type a guess first — or hit Skip for more audio.");shake();return;}
   const t=round.track,answers=[t.title,t.title_short,...round.extra];
   for(const m of t.title.matchAll(/\(([^)]+)\)|\[([^\]]+)\]/g)){
     const alias=m[1]||m[2];
     if(/[\u0621-\u064a]/.test(alias))answers.push(alias);
   }
-  if(isMatch(val,target==="artist"?[...artistAnswers(t,ALIASES),...(round.sourceArtist&&artInfo[round.sourceArtist]?.id===t.artist.id?[round.sourceArtist]:[])]:answers,round.arabic)){hist("ok",val);finish(true);}
+  if(target==="double"&&matchPair(val))return;
+  if(target!=="double"&&isMatch(val,target==="false"?round.riddle.answers:target==="cover"?[t.album.title]:target==="artist"?[...artistAnswers(t,ALIASES),...(round.sourceArtist&&artInfo[round.sourceArtist]?.id===t.artist.id?[round.sourceArtist]:[])]:answers,round.arabic)){hist("ok",val);finish(true);}
   else{
     hist("bad",val);sfx("bad");shake();
-    setMsg(target==="lyrics"?"Not quite… more words revealed":stage<STEPS.length-1?`Not quite… ${STEPS[stage+1]}s clip unlocked`:"Not quite…","bad");
+    setMsg(visual()?"Not quite… more revealed":stage<STEPS.length-1?`Not quite… ${STEPS[stage+1]}s clip unlocked`:"Not quite…","bad");
     $("guess").value="";advance();
   }
 }
 $("go").onclick=submit;
 $("guess").addEventListener("keydown",e=>{if(e.key==="Enter")submit();});
-$("skip").onclick=()=>{if(!done&&round){hist("skip","Skipped");if(stage<STEPS.length-1)setMsg(target==="lyrics"?"More words revealed":`Skipped — ${STEPS[stage+1]}s clip unlocked`);advance();}};
+$("skip").onclick=()=>{if(!done&&round){if(target==="timeline"){finish(false);return;}hist("skip","Skipped");if(stage<STEPS.length-1)setMsg(visual()?"More revealed":`Skipped — ${STEPS[stage+1]}s clip unlocked`);advance();}};
 $("next").onclick=()=>{if(complete()){recap();return;}if(!round&&$("next").textContent==="Choose artists")openPicker();else newRound();};
 
 // ---------- keyboard shortcuts ----------
 document.addEventListener("keydown",e=>{
   const tag=e.target.tagName;
-  if(tag==="SELECT"||(tag==="INPUT"&&e.target.type!=="range")||$("recap").open||$("help").open||$("picker").open)return;
+  if($("modes").open||tag==="SELECT"||(tag==="INPUT"&&e.target.type!=="range")||$("recap").open||$("help").open||$("picker").open)return;
   if(e.code==="Space"&&tag!=="BUTTON"){e.preventDefault();$("play").click();}
   else if(e.key.toLowerCase()==="n"&&!$("next").disabled)$("next").click();
 });
@@ -686,7 +746,7 @@ for(let i=0;i<98;i++){
 </script>
 <script src="picker.js"></script>
 <script>
-renderSfx();renderStats();rebuild();
+initModes();renderSfx();renderStats();rebuild();
 newRound();
 if(legacy.length)restoreLegacy().then(()=>{if(!round&&$("next").disabled===false&&sel.artists.length)newRound();});
 </script>

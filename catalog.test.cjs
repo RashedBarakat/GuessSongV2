@@ -114,3 +114,53 @@ test("each artist has a nonempty unique ID list and appears in exactly one genre
   }
   assert.ok(tracks.size>50000);
 });
+
+const modes=vm.createContext({window:{},URLSearchParams,AbortSignal});
+for(const file of ["library","folders","catalog","providers","modes","false-lyrics"]){
+  vm.runInContext(fs.readFileSync(__dirname+"/"+file+".js","utf8"),modes);
+  Object.assign(modes,modes.window);
+}
+test("timeline orders a single artist by year and month, without ties",()=>{
+  const song=(id,date,aid=3)=>({...track(id),artist:{id:aid},release_date:date});
+  const a=song(1,"2021-11-01"),b=song(2,"2021-02-12"),c=song(3,"2019-12-01");
+  const list=modes.timelineTracks(a,[song(4,"2021-11-22"),song(5,"2021-01-01",9),b,c]);
+  assert.deepEqual(Array.from(list,t=>t.id),[3,2,1]);
+  assert.equal(modes.timelineTracks(a,[song(2,"2021-11-11")]).length,0);
+});
+test("four distinct choices include the right answer",()=>{
+  const options=modes.fourChoices(track(1),[track(1),track(2),track(3),track(4)]);
+  assert.equal(new Set(options).size,4);assert.ok(options.includes("Song 1"));
+});
+test("reverse and simultaneous mixing operate on audio samples",()=>{
+  const buf=data=>({numberOfChannels:1,length:data.length,getChannelData:()=>data});
+  const a=buf([1,0,0,0]),b=buf([0,1,0,0]);
+  const reverse=modes.mixSamples([a],true),both=modes.mixSamples([a,b],false);
+  assert.ok(reverse[3]>0&&reverse[0]===0);
+  assert.ok(both[0]>0&&both[1]>0&&both[2]===0);
+});
+test("English and Arabic clue bank contains real catalog IDs and rejects its own paraphrases",()=>{
+  const [book,ids,allowed]=vm.runInContext("[clueBook,authoredTracks,riddleArtists]",modes);
+  assert.ok(book.length>=120);
+  assert.equal(new Set(Object.values(ids).flat()).size,book.length);
+  for(const [artist,title,clue,...answers] of book){
+    assert.ok(allowed.has(artist),artist);
+    assert.ok(ids[artist].every(id=>modes.MUSIC_INDEX[artist][3].includes(id)));
+    assert.ok(modes.authored({artist:{name:artist},title}),title);
+    assert.ok(!isMatch(clue,answers,true),title);
+    assert.ok(isMatch(answers[0],answers),title);
+  }
+  assert.ok(!allowed.has("Stromae")&&!allowed.has("Luis Fonsi"));
+  assert.ok(modes.rewriteLine("Every night I miss you"));
+  assert.ok(modes.rewriteLine("كل يوم قلبي معاك يا حبيبي"));
+  assert.equal(modes.rewriteLine("Tu es toujours dans mon coeur"),undefined);
+  assert.equal(modes.rewriteLine("Quiero bailar toda la noche"),undefined);
+});
+test("backup supplies lyric clues and respects the primary provider cooldown",async()=>{
+  let calls=0;
+  modes.fetch=async url=>{
+    if(url.includes("lrclib")){calls++;return {status:429,headers:{get:()=>"120"}};}
+    return {ok:true,status:200,json:async()=>({lyrics:"Every night I miss you"})};
+  };
+  for(const id of [1,2])assert.equal((await modes.puzzleFor(track(id),true)).provider,"Lyrics.ovh");
+  assert.equal(calls,1);
+});
