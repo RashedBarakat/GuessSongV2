@@ -49,3 +49,46 @@ test("Arabic, English spellings, and Arabizi agree across regional variants",()=
     assert.ok(!isMatch(guess,["حبيبي"],true),guess);
   assert.ok(!isMatch("bake",["book"]));
 });
+
+const vm=require("node:vm");
+const fs=require("node:fs");
+const context=vm.createContext({});
+for(const file of ["catalog.js","providers.js"])
+  vm.runInContext(fs.readFileSync(__dirname+"/"+file,"utf8"),context);
+
+test("the same recording has a shared key across providers",()=>{
+  const a=songKeys({id:1,artist:{id:101,name:"Beyoncé"},title:"Example"});
+  const b=songKeys({id:"au-x",artist:{id:"au-y",name:"Beyonce"},title:"Example (Remastered)"});
+  assert.ok(a.some(key=>b.includes(key)));
+});
+test("era filtering includes boundaries and ignores unknown dates",async()=>{
+  const {fitsEra}=context;
+  for(const [year,era,expected] of [[1989,1,true],[1990,1,false],[1990,1990,true],[1999,1990,true],
+    [2000,1990,false],[2021,2020,true],["",2000,false],["",0,true]])
+    assert.equal(fitsEra({release_date:String(year)},era),expected);
+  const catalog=discography(artist,async path=>{
+    if(path.includes("/albums"))return {data:[{id:1,release_date:"1999"},{id:2,release_date:"2000"}]};
+    assert.ok(path.startsWith("/album/1/"));
+    return {data:[track(4)]};
+  },t=>fitsEra(t,1990));
+  assert.equal((await catalog.expand())[0].release_date,"1999");
+});
+test("lyrics unlock a new word on every attempt and keep title words hidden",()=>{
+  for(const line of ["one two three four five secret","one two three four five six seven eight nine secret"]){
+    const puzzle=context.lyricPuzzle(line,"Secret");
+    let shown=0;
+    for(let stage=0;stage<5;stage++){
+      const clue=context.lyricLine(puzzle,stage);
+      assert.ok(!clue.includes("secret"));
+      const count=clue.split(" ").filter(w=>w!=="____").length;
+      assert.ok(count>shown);shown=count;
+    }
+  }
+  assert.equal(context.lyricPuzzle("no good","Secret"),undefined);
+});
+test("performer aliases and featured artists are valid, producers are excluded",()=>{
+  const names=context.artistAnswers({artist:{name:"The Example"},contributors:[
+    {role:"Featured",name:"Guest"},{role:"Producer",name:"Staff"}]}, {"The Example":["Alias"]});
+  for(const name of ["The Example","Example","Guest","Alias"])assert.ok(names.includes(name));
+  assert.ok(!names.includes("Staff"));
+});

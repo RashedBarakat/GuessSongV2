@@ -267,6 +267,14 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
 #dots progress{width:100%;accent-color:#a78bfa;height:9px}
 #signal{pointer-events:none}
 @media(max-width:400px){.settings label{padding:8px;gap:2px}.settings select{font-size:13px}.settings{gap:6px}}
+
+.settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#clue{padding:22px 12px;text-align:center;line-height:1.65;font-weight:600;font-size:21px;overflow-wrap:anywhere}
+#clue small{display:block;font-size:11px;letter-spacing:.12em;color:#c4b5fd;margin-bottom:14px}
+.lyricRound #signal,.lyricRound #disc,.lyricRound #play,.lyricRound .timebar{display:none}
+.lyricRound #mystery{margin-top:0}
+.settings select:disabled{opacity:.55}
+@media(max-width:370px){.settings label{display:block;padding:5px 10px}.settings select{display:block;width:100%}}
 </style>
 </head>
 <body>
@@ -297,9 +305,17 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
       <option value="10">10 songs</option><option value="50">50 songs</option>
       <option value="100">100 songs</option><option value="0">Unlimited</option>
     </select></label>
-    <label>Mode <select id="mode" aria-label="Game mode">
+    <label>Audio <select id="mode" aria-label="Game mode">
       <option value="classic">Classic</option><option value="instrumental">Instrumental</option>
-      <option value="vocals">Vocals only</option>
+      <option value="vocals">Vocals only</option><option value="silent" hidden disabled>Text only</option>
+    </select></label>
+    <label>Guess <select id="target" aria-label="Guessing mode">
+      <option value="title">Song title</option><option value="artist">Artist</option><option value="lyrics">Lyrics</option>
+    </select></label>
+    <label>Era <select id="era" aria-label="Release decade">
+      <option value="0">All years</option><option value="2020">2020s</option>
+      <option value="2010">2010s</option><option value="2000">2000s</option>
+      <option value="1990">1990s</option><option value="1">Before 1990</option>
     </select></label>
   </div>
   <div class="card">
@@ -311,6 +327,7 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
         <div class="face back"><img id="art" alt="Album cover"></div>
       </div>
     </div>
+    <div id="clue" hidden><small>LYRICS FROM LRCLIB</small><div id="line" dir="auto"></div></div>
     <div id="mystery">MYSTERY TRACK</div>
     <div id="reveal">
       <b id="rt"></b>
@@ -352,6 +369,8 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
     <li>Press <b>Play</b> to hear a short clip of a mystery song.</li>
     <li>Guess in Arabic, Arabizi or English. For حبيبي, try 7abibi or habiby.</li>
     <li>Wrong or skipped? You unlock a longer clip.</li>
+    <li>Choose Artist to name the performer. In Lyrics, guess the song title from a line with hidden words. Each miss reveals more words.</li>
+    <li>Era uses the catalog release year, which may reflect a reissue. Verified Audius releases supplement the artist catalog. To add independent tracks, enable Audius Trending in Artists.</li>
     <li>Small typos are OK. An artist hint costs one try.</li>
     <li>Choose 10, 50, 100 or Unlimited. Extend a challenge without repeating completed songs, or tap New run to reset.</li>
     <li>Instrumental and Vocals only use on-device audio separation. The first use downloads about 95 MB. Some sound can bleed through.</li>
@@ -373,6 +392,7 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
     </div>
     <button id="remote" class="textbtn">Search Deezer for more artists</button>
     <div class="extras">
+      <label class="toggle"><input type="checkbox" id="optAudius"> Audius Trending</label>
       <label class="toggle"><input type="checkbox" id="optSongs"> ⭐ Hand-picked extras</label>
       <label class="toggle"><input type="checkbox" id="optChart"> 🌍 Global Top 100 chart</label>
     </div>
@@ -383,6 +403,7 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
 
 <script src="songs.js"></script>
 <script src="catalog.js"></script>
+<script src="providers.js"></script>
 <script>
 const STEPS=[1,3,5,15,30], API=p=>"/.netlify/functions/deezer?path="+encodeURIComponent(p);
 const $=id=>document.getElementById(id);
@@ -418,13 +439,14 @@ const has=(hay,needle)=>{const n=norm(needle);return !!n&&(" "+hay+" ").includes
 const SONG_META=(window.SONGS||[]).map(x=>{const h=norm(x.q);
   return {x,artists:ALL_ARTISTS.filter(a=>has(h,a)||(ALIASES[a]||[]).some(al=>has(h,al)))};});
 
-let sel={artists:store.get("artists",null)||ALL_ARTISTS.slice(),songs:store.get("optSongs",true),chart:store.get("optChart",!!window.USE_CHART)};
+let sel={audius:store.get("optAudius",false),artists:store.get("artists",null)||ALL_ARTISTS.slice(),songs:store.get("optSongs",true),chart:store.get("optChart",!!window.USE_CHART)};
 sel.artists=sel.artists.filter(a=>ALL_ARTISTS.includes(a));
 let SRC=[];
 function sources(){
   const on=new Set(sel.artists), s=[];
   sel.artists.forEach(a=>s.push({t:"artist",v:a}));
   SONG_META.forEach(m=>{ if(m.artists.length?m.artists.some(a=>on.has(a)):sel.songs)s.push({t:"song",v:m.x}); });
+  if(sel.audius)s.push({t:"audius",v:"audius"});
   if(sel.chart)for(let i=0;i<Math.max(3,Math.round(s.length*.1));i++)s.push({t:"chart",v:"chart"});
   return s;
 }
@@ -445,12 +467,20 @@ async function artistInfo(name){
 const catalogs=new Map(), unavailable=new Set();
 async function loadSource(s){
   const key=s.t+":"+(s.t==="song"?s.v.q:s.v);
+  if(s.t==="audius")return (await audiusTracks()).filter(t=>!blocked(t.artist.name));
   if(s.t==="artist"){
-    const art=await artistInfo(s.v);
-    if(!art.id)return [];
-    if(!catalogs.has(art.id))catalogs.set(art.id,discography(art,dz));
-    s.catalog=catalogs.get(art.id);
-    return s.catalog.expand();
+    const filter=era, name=s.v;
+    const primary=async()=>{
+      const art=await artistInfo(name);
+      if(!art.id)return [];
+      const id=art.id+":"+filter;
+      if(!catalogs.has(id))catalogs.set(id,discography(art,dz,filter?t=>fitsEra(t,filter):null));
+      s.catalog=catalogs.get(id);
+      return s.catalog.expand();
+    };
+    const results=await Promise.allSettled([primary(),audiusTracks(name)]);
+    if(results[0].status==="rejected"&&!results[1].value?.length)throw Error("No catalog available");
+    return results.flatMap(r=>r.value||[]);
   }
   if(!cache[key]){
     const r=await dz(s.t==="song"?"/search?q="+encodeURIComponent(s.v.q)+"&limit=1":"/chart/0/tracks?limit=100");
@@ -461,13 +491,24 @@ async function loadSource(s){
 
 const cover=t=>(t&&t.album&&(t.album.cover_xl||t.album.cover_big||t.album.cover_medium))||"";
 let generation=0, log=[], seen=new Set();
+let era=store.get("era",0),target=store.get("target","title");
+function syncSettings(){
+  $("era").value=era;$("target").value=target;
+  $("mode").disabled=target==="lyrics";
+  $("mode").value=target==="lyrics"?"silent":mode;
+}
+for(const id of ["era","target"])$(id).onchange=()=>{
+  era=Number($("era").value);target=$("target").value;
+  store.set("era",era);store.set("target",target);
+  rebuild();saveRun();newRound();
+};
 const options=[10,50,100,0];
 let goal=store.get("length",10),mode=store.get("mode","classic");
 if(!options.includes(goal))goal=10;
 if(!["classic","vocals","instrumental"].includes(mode))mode="classic";
 const complete=()=>goal>0&&log.length>=goal;
 function showProgress(){
-  $("length").value=goal;$("mode").value=mode;
+  $("length").value=goal;syncSettings();
   $("position").textContent=complete()?"Challenge complete":log.length+" / "+(goal||"∞");
   $("dots").replaceChildren();
   if(goal>10){
@@ -495,7 +536,7 @@ $("length").onchange=()=>{
   if(complete()||wasComplete)newRound();
 };
 $("mode").onchange=()=>{
-  mode=$("mode").value;store.set("mode",mode);saveRun();
+  mode=$("mode").value;store.set("mode",mode);rebuild();saveRun();
   newRound();
 };
 let worker,abortWork,clipUrl;
@@ -505,7 +546,7 @@ function clearClip(){
   clipUrl=null;
 }
 async function prepareClip(track,token){
-  if(mode==="classic")return track.preview;
+  if(mode==="classic"||target==="lyrics")return track.preview;
   const controller=new AbortController();
   abortWork=controller;
   const signal=controller.signal;
@@ -514,7 +555,7 @@ async function prepareClip(track,token){
   if(!response.ok)throw Error("Preview unavailable");
   const decoded=await new OfflineAudioContext(2,1,44100).decodeAudioData(await response.arrayBuffer());
   signal.throwIfAborted();
-  const channels=[0,1].map(i=>decoded.getChannelData(Math.min(i,decoded.numberOfChannels-1)).slice());
+  const channels=[0,1].map(i=>decoded.getChannelData(Math.min(i,decoded.numberOfChannels-1)).slice(0,44100*30));
   const bytes=await new Promise((resolve,reject)=>{
     worker??=new Worker("stems.js",{type:"module"});
     const fail=()=>{
@@ -539,13 +580,15 @@ async function prepareClip(track,token){
 try{
   const saved=JSON.parse(sessionStorage.getItem("gts_run"));
   if(saved){
+    if([0,1,1990,2000,2010,2020].includes(saved.era))era=saved.era;
+    if(["title","artist","lyrics"].includes(saved.target))target=saved.target;
     if(options.includes(saved.goal))goal=saved.goal;
     if(["classic","vocals","instrumental"].includes(saved.mode))mode=saved.mode;
     log=saved.log;seen=new Set(saved.keys);score=saved.score;streak=saved.streak;
   }
 }catch{}
 function saveRun(){
-  try{sessionStorage.setItem("gts_run",JSON.stringify({keys:[...seen],log,score,streak,goal,mode}));}catch{}
+  try{sessionStorage.setItem("gts_run",JSON.stringify({keys:[...seen],log,score,streak,goal,mode,era,target}));}catch{}
   showProgress();
 }
 function recap(){
@@ -569,15 +612,21 @@ $("restart").onclick=()=>{
 $("hint").onclick=()=>{
   if(!round||done||stage>=4)return;
   $("hint").disabled=true;
-  hist("skip","Artist · "+round.track.artist.name);
+  hist("skip",target==="artist"?"Song · "+round.track.title:"Artist · "+round.track.artist.name);
   advance();
-  setMsg("Artist revealed · "+STEPS[stage]+"s unlocked");
+  setMsg(target==="lyrics"?"Artist revealed · more words unlocked":"Hint revealed · "+STEPS[stage]+"s unlocked");
 };
 function used(t){return unavailable.has(t.id)||songKeys(t).some(k=>seen.has(k));}
 
 async function newRound(){
   const token=++generation;
   stopClip();clearClip();done=false;stage=0;round=null;results=[];showProgress();
+  document.body.classList.remove("lyricRound");
+  $("clue").hidden=true;$("line").textContent="";
+  $("hint").textContent=(target==="artist"?"Song":"Artist")+" hint · 1 try";
+  $("skip").textContent=target==="lyrics"?"Show more words":"Skip for more";
+  $("guess").placeholder=target==="artist"?"Artist name…":target==="lyrics"?"Guess the song title…":"Arabic, Arabizi or English…";
+  $("guess").setAttribute("aria-label",target==="artist"?"Artist name":"Song title");
   $("hint").disabled=true;$("next").textContent="Next song →";
   $("reveal").classList.remove("show");$("next").disabled=true;$("guess").value="";$("guess").disabled=true;
   $("skip").disabled=true;$("go").disabled=true;$("history").innerHTML="";$("mystery").style.display="";
@@ -592,21 +641,40 @@ async function newRound(){
     return;
   }
   $("mystery").textContent=({classic:"MYSTERY TRACK",vocals:"VOCALS ONLY",instrumental:"INSTRUMENTAL"})[mode];
+  if(target==="artist")$("mystery").textContent="NAME THE ARTIST";
+  if(target==="lyrics")$("mystery").textContent="NAME THE SONG";
   const queue=[...new Map(shuffled(SRC).map(s=>[s.v,s])).values()].filter(s=>!s.exhausted);
-  let errors=false, budget=12;
+  if(era&&era<2010){
+    const classic=new Set(["Amr Diab","Fairuz","Sherine","Elissa","Nancy Ajram","Tamer Hosny","Mohamed Mounir","Michael Jackson","Madonna","Queen","Whitney Houston","Mariah Carey","Céline Dion","Eminem","Shakira","Britney Spears","George Michael","Radiohead","Metallica","Nirvana","Oasis","Green Day","U2","Phil Collins","Elton John","Bon Jovi","Coldplay","Beyoncé","Adele","Linkin Park","Rihanna"]);
+    // Keep the random first pick. If it has no older releases, try a likely match next.
+    const fallback=queue.findIndex((s,i)=>i>0&&classic.has(s.v));
+    if(fallback>1)queue.splice(1,0,...queue.splice(fallback,1));
+  }
+  let errors=false, budget=12, lyricAttempts=0;
   while(queue.length&&budget>0){
     const s=queue.shift();
     budget--;
     try{
       const list=await loadSource(s);
       if(token!==generation)return;
-      const choices=shuffled(list.filter(t=>!used(t)));
+      const choices=shuffled(list.filter(t=>!used(t)&&(!era||!t.release_date||fitsEra(t,era))&&
+        (target!=="lyrics"||!noLyrics.has(t.id))));
       if(s.catalog?.pending||choices.length>4)queue.push(s);
       else if(!choices.length)s.exhausted=true;
       for(const t of choices.slice(0,4)){
-        const full=await dz("/track/"+t.id);
+        const full=t.provider==="Audius"?t:await dz("/track/"+t.id);
         if(token!==generation)return;
-        if(!full.preview||full.readable===false||used(full)){unavailable.add(t.id);continue;}
+        if(used(full))continue;
+        if(!full.preview||full.readable===false){unavailable.add(t.id);continue;}
+        if(!fitsEra(full,era)){t.release_date=full.release_date||full.album?.release_date||"unknown";continue;}
+        let puzzle;
+        if(target==="lyrics"){
+          setMsg("Finding a lyric clue…");
+          if(++lyricAttempts>10){budget=0;errors=true;break;}
+          puzzle=await puzzleFor(full);
+          if(token!==generation)return;
+          if(!puzzle)continue;
+        }
         let clip;
         try{clip=await prepareClip(full,token);}
         catch{
@@ -619,12 +687,17 @@ async function newRound(){
         }
         if(token!==generation)return;
         const arabic=GROUPS.Arabic.includes(s.v)||/[\u0621-\u064a]/.test(full.artist.name)||GROUPS.Arabic.some(a=>a.toLowerCase()===full.artist.name.toLowerCase()||artInfo[a]?.id===full.artist.id);
-        round={track:full,arabic,extra:t._extra||[],keys:[...songKeys(t),...songKeys(full)]};
+        round={track:full,puzzle,arabic,extra:t._extra||[],keys:[...songKeys(t),...songKeys(full)]};
+        audio.preload=full.provider==="Audius"?"metadata":"auto";
         audio.src=clip;audio.load();
+        if(puzzle){
+          $("clue").hidden=false;document.body.classList.add("lyricRound");
+          $("line").textContent=lyricLine(puzzle,0);
+        }
         if(cover(full))new Image().src=cover(full);
         $("disc").classList.remove("loading");
         for(const id of ["hint","guess","go","skip"])$(id).disabled=false;
-        setMsg("Press play and guess!");updatePlay();
+        setMsg(puzzle?"Guess the song title from this line.":target==="artist"?"Press play and name the artist!":"Press play and guess!");updatePlay();
         if(!document.querySelector("dialog[open]")&&matchMedia("(pointer:fine)").matches)$("guess").focus();
         return;
       }
@@ -633,6 +706,7 @@ async function newRound(){
   $("disc").classList.remove("loading");
   const retry=errors||queue.length;
   setMsg(retry?"No fresh preview yet. Try again or add artists.":"No more playable songs. Add artists or start a new run.","bad");
+  if(era||target==="lyrics")setMsg((target==="lyrics"?"No matching lyric clue found.":"No matching release found.")+" Try again, add artists or change the era.","bad");
   $("playLbl").textContent="No clip loaded";
   $("next").textContent=retry?"Try again":"Choose artists";
   $("next").disabled=false;
@@ -643,7 +717,7 @@ const fmt=t=>"0:"+String(Math.floor(t)).padStart(2,"0");
 function drawBars(res=[]){
   $("bars").innerHTML=STEPS.map((s,i)=>{
     let c="bar"; if(res[i]==="bad")c+=" bad"; else if(res[i]==="ok")c+=" ok"; else if(i===stage&&!done)c+=" cur"; else if(i>stage&&!done)c+=" locked";
-    return `<div class="${c}"><span class="fill"></span><span class="lbl">${s}s</span></div>`;}).join("");
+    return `<div class="${c}"><span class="fill"></span><span class="lbl">${target==="lyrics"&&!done?5-i+" pt":s+"s"}</span></div>`;}).join("");
   $("tinfo").textContent=done?"Full preview":STEPS[Math.min(stage,4)]+"s unlocked";
 }
 function updateProgress(t){
@@ -660,7 +734,7 @@ function updatePlay(){
   if(!round)label=complete()?"Challenge complete":"Loading…";
   else if(isPlaying())label=done?"Pause":"Stop";
   else label=done?"Replay preview":"Play "+STEPS[Math.min(stage,4)]+"s";
-  $("playLbl").textContent=label;$("playIc").textContent=isPlaying()?"❚❚":"▶";$("play").disabled=!round;
+  $("playLbl").textContent=label;$("playIc").textContent=isPlaying()?"❚❚":"▶";$("play").disabled=!round||(target==="lyrics"&&!done);
 }
 
 // ---------- playback (precise clip length, starts counting once audio actually plays) ----------
@@ -696,16 +770,18 @@ function hist(type,text){
   const li=document.createElement("li");li.className=type;
   const i=document.createElement("span");i.className="hi";i.textContent=type==="ok"?"✓":type==="bad"?"✕":"⏭";
   const t=document.createElement("span");t.className="ht";t.textContent=text;
-  const g=document.createElement("span");g.className="tag";g.textContent=STEPS[Math.min(stage,4)]+"s";
+  const g=document.createElement("span");g.className="tag";g.textContent=target==="lyrics"?"#"+(stage+1):STEPS[Math.min(stage,4)]+"s";
   li.append(i,t,g);$("history").appendChild(li);
 }
 function advance(){
   results[stage]="bad";stage++;if(stage>=4)$("hint").disabled=true;
   if(stage>=STEPS.length){finish(false);return;}
+  if(round.puzzle)$("line").textContent=lyricLine(round.puzzle,stage);
   drawBars(results);updatePlay();
 }
 function finish(win){
   done=true;clearTimeout(timer);audio.pause();
+  document.body.classList.remove("lyricRound");$("clue").hidden=true;
   const gained=STEPS.length-stage;
   if(win){results[stage]="ok";score+=gained;streak++;}else{streak=0;}
   $("hint").disabled=true;
@@ -715,11 +791,12 @@ function finish(win){
   if(complete())$("next").textContent="View results";
   played++;if(streak>best)best=streak;store.set("best",best);store.set("played",played);
   drawBars(results);
-  const t=round.track, year=(t.album&&t.album.release_date||t.release_date||"").slice(0,4);
+  const t=round.track, year=yearOf(t)||"";
   $("art").src=cover(t);
   $("backdrop").style.backgroundImage=cover(t)?`url("${cover(t)}")`:"none";$("backdrop").classList.add("show");
   $("rt").textContent=t.title_short||t.title;$("ra").textContent=t.artist.name;
   $("ral").textContent=[t.album&&t.album.title,year].filter(Boolean).join(" · ");
+  $("dzlink").textContent="▶ Listen on "+(t.provider||"Deezer")+" ↗";
   $("dzlink").href=t.link||("https://www.deezer.com/track/"+t.id);
   $("disc").classList.add("revealed",win?"win":"lose");
   $("mystery").style.display="none";$("reveal").classList.add("show");$("eq").style.display="none";
@@ -733,22 +810,22 @@ function finish(win){
 function submit(){
   if(done||!round)return;
   const val=$("guess").value.trim();
-  if(!val){setMsg("Type a guess first — or hit Skip for more audio.");shake();return;}
+  if(!val){setMsg(target==="lyrics"?"Enter a title or reveal more words.":"Type a guess first — or hit Skip for more audio.");shake();return;}
   const t=round.track,answers=[t.title,t.title_short,...round.extra];
   for(const m of t.title.matchAll(/\(([^)]+)\)|\[([^\]]+)\]/g)){
     const alias=m[1]||m[2];
     if(/[\u0621-\u064a]/.test(alias))answers.push(alias);
   }
-  if(isMatch(val,answers,round.arabic)){hist("ok",val);finish(true);}
+  if(isMatch(val,target==="artist"?artistAnswers(t,ALIASES):answers,round.arabic)){hist("ok",val);finish(true);}
   else{
     hist("bad",val);sfx("bad");shake();
-    setMsg(stage<STEPS.length-1?`Not quite… ${STEPS[stage+1]}s clip unlocked`:"Not quite…","bad");
+    setMsg(target==="lyrics"?"Not quite… more words revealed":stage<STEPS.length-1?`Not quite… ${STEPS[stage+1]}s clip unlocked`:"Not quite…","bad");
     $("guess").value="";advance();
   }
 }
 $("go").onclick=submit;
 $("guess").addEventListener("keydown",e=>{if(e.key==="Enter")submit();});
-$("skip").onclick=()=>{if(!done&&round){hist("skip","Skipped");if(stage<STEPS.length-1)setMsg(`Skipped — ${STEPS[stage+1]}s clip unlocked`);advance();}};
+$("skip").onclick=()=>{if(!done&&round){hist("skip","Skipped");if(stage<STEPS.length-1)setMsg(target==="lyrics"?"More words revealed":`Skipped — ${STEPS[stage+1]}s clip unlocked`);advance();}};
 $("next").onclick=()=>{if(complete()){recap();return;}if(!round&&$("next").textContent==="Choose artists")openPicker();else newRound();};
 
 // ---------- keyboard shortcuts ----------
@@ -835,8 +912,8 @@ const picIO=new IntersectionObserver(es=>es.forEach(e=>{
 
 function openPicker(){
   stopClip();
-  tab="All";draft={artists:new Set(sel.artists),songs:sel.songs,chart:sel.chart};
-  $("optSongs").checked=draft.songs;$("optChart").checked=draft.chart;$("pkSearch").value="";
+  tab="All";draft={audius:sel.audius,artists:new Set(sel.artists),songs:sel.songs,chart:sel.chart};
+  $("optAudius").checked=draft.audius;$("optSongs").checked=draft.songs;$("optChart").checked=draft.chart;$("pkSearch").value="";
   renderTabs();$("picker").showModal();renderGrid();
 }
 function renderTabs(){$("tabs").innerHTML=TABS.map(t=>`<button class="tab${t===tab?" on":""}" data-t="${esc(t)}">${esc(t)}${GROUPS[t]?" · "+GROUPS[t].length:""}</button>`).join("");}
@@ -861,7 +938,7 @@ function renderGrid(){
 }
 function updateCount(){
   $("pkCount").textContent=`${draft.artists.size} selected`;
-  const ok=draft.artists.size||draft.songs||draft.chart;
+  const ok=draft.audius||draft.artists.size||draft.songs||draft.chart;
   $("pkHint").textContent=ok?"Saved on this device.":"Pick at least one artist or source.";
   $("pkSave").disabled=!ok;
 }
@@ -880,11 +957,12 @@ $("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;tab=b.datase
 $("pkSearch").oninput=renderGrid;
 $("pkAll").onclick=()=>{visible().forEach(([,l])=>l.forEach(a=>draft.artists.add(a)));renderGrid();};
 $("pkNone").onclick=()=>{visible().forEach(([,l])=>l.forEach(a=>draft.artists.delete(a)));renderGrid();};
+$("optAudius").onchange=e=>{draft.audius=e.target.checked;updateCount();};
 $("optSongs").onchange=e=>{draft.songs=e.target.checked;updateCount();};
 $("optChart").onchange=e=>{draft.chart=e.target.checked;updateCount();};
 $("pkCancel").onclick=()=>$("picker").close();
 $("pkSave").onclick=()=>{
-  sel={artists:ALL_ARTISTS.filter(a=>draft.artists.has(a)),songs:draft.songs,chart:draft.chart};
+  sel={audius:draft.audius,artists:ALL_ARTISTS.filter(a=>draft.artists.has(a)),songs:draft.songs,chart:draft.chart};
   const builtIn=new Set(Object.entries(GROUPS).filter(([k])=>!["Results","Added"].includes(k)).flatMap(([,v])=>v));
   for(const a of sel.artists)if(!builtIn.has(a)&&!custom.includes(a))custom.push(a);
   if(custom.length){
@@ -892,7 +970,7 @@ $("pkSave").onclick=()=>{
     if(!TABS.includes("Added"))TABS.push("Added");
     store.set("custom",custom);
   }
-  store.set("artists",sel.artists);store.set("optSongs",sel.songs);store.set("optChart",sel.chart);
+  store.set("optAudius",sel.audius);store.set("artists",sel.artists);store.set("optSongs",sel.songs);store.set("optChart",sel.chart);
   $("picker").close();rebuild();results=[];newRound();
 };
 $("artistsBtn").onclick=openPicker;

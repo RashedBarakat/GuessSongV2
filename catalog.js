@@ -89,16 +89,20 @@ function songKeys(t){
   const keys=["id:"+t.id];
   if(t.isrc)keys.push("isrc:"+t.isrc);
   const title=norm(t.title_short||t.title).replace(/\s/g,"");
-  if(title)keys.push("song:"+(t.artist.id||norm(t.artist.name))+":"+title);
+  if(title){
+    keys.push("song:"+(t.artist.id||norm(t.artist.name))+":"+title);
+    if(t.artist.name)keys.push("recording:"+norm(t.artist.name).replace(/\s/g,"")+":"+title);
+  }
   return keys;
 }
 
-function discography(art,request){
+function discography(art,request,includeRelease=null){
   const tracks=new Map(), albums=new Set();
   const base="/artist/"+art.id;
   const pages=[base+"/top?limit=100",base+"/albums?limit=100",
     "/search?q="+encodeURIComponent('artist:"'+art.name+'"')+"&limit=100"];
-  const releases=[];
+  if(includeRelease)pages.splice(0,pages.length,base+"/albums?limit=100");
+  const releaseDates=new Map(), releases=[];
   const complete=new Set();
   async function read(path){
     const page=await request(path);
@@ -113,7 +117,8 @@ function discography(art,request){
     }
     if(path.startsWith(base+"/albums")){
       for(const album of shuffled(page.data)){
-        if(albums.has(album.id))continue;
+        if(albums.has(album.id)||(includeRelease&&!includeRelease(album)))continue;
+        releaseDates.set(String(album.id),album.release_date);
         albums.add(album.id);
         releases.push("/album/"+album.id+"/tracks?limit=100");
       }
@@ -121,6 +126,7 @@ function discography(art,request){
       for(const t of page.data){
         if(!t.id||!t.artist||t.readable===false)continue;
         if(![t.artist,...(t.contributors||[])].some(a=>a.id===art.id||a.name===art.name))continue;
+        if(includeRelease)t.release_date=releaseDates.get(path.split("/")[2]);
         tracks.set(t.id,t);
       }
     }
