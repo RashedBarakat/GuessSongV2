@@ -257,7 +257,13 @@ h1{font-size:18px}.logo{display:none}.stat svg.ico{display:none}.actions button{
 .grid .ac{display:block;min-width:0;font-weight:500}
 .ac .pic img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .folders{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:20px}
-.folder{background:white;border:1px solid var(--line);justify-content:flex-start;text-align:left;gap:15px;font-size:17px;min-height:92px;letter-spacing:-.02em}
+.folder{background:white;border:1px solid var(--line);border-radius:14px;display:flex;min-height:92px;overflow:hidden}
+.folder:has(input:checked){border-color:#c3caff}
+.folderCheck{display:grid;place-items:center;flex:0 0 48px;cursor:pointer}
+.folderCheck:hover{background:var(--soft)}
+.folderCheck input{accent-color:var(--acc);width:20px;height:20px;margin:0;cursor:pointer}
+.folder button{flex:1;justify-content:flex-start;text-align:left;gap:12px;padding-left:5px;font-size:17px;letter-spacing:-.02em}
+.folder button:focus-visible{outline-offset:-3px}
 .folder span{flex:1;overflow-wrap:anywhere}
 .folder small{display:block;font-size:13px;font-weight:400;color:var(--mut);letter-spacing:0;margin-top:5px}
 .folder svg.ico{width:44px;height:44px;padding:10px;background:#e9edff;color:#3944e6;border-radius:12px}
@@ -272,4 +278,4 @@ h1{font-size:18px}.logo{display:none}.stat svg.ico{display:none}.actions button{
 #pkGrid{min-height:140px}
 #pkGrid .ac:focus-visible{outline-offset:-3px}
 #pkGrid .ac small{display:block}
-@media(max-width:560px){.folders{grid-template-columns:1fr;gap:8px}.folder{min-height:68px;padding:9px 12px;font-size:16px}.folder small{margin-top:2px}.folder svg.ico{width:36px;height:36px;padding:8px}#tabs{font-size:13px;gap:2px}.actions svg.ico{width:14px;height:14px}}
+@media(max-width:560px){.folders{grid-template-columns:1fr;gap:8px}.folder{min-height:68px}.folderCheck{flex-basis:44px}.folder button{padding:9px 12px 9px 0;font-size:16px}.folder small{margin-top:2px}.folder svg.ico{width:36px;height:36px;padding:8px}#tabs{font-size:13px;gap:2px}.actions svg.ico{width:14px;height:14px}}

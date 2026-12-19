@@ -34,10 +34,36 @@ function card(a){
     <span class="ck">✓</span><span class="pic" data-n="${esc(a)}">${esc(a[0])}</span>
     <span class="nm" dir="auto">${esc(a)}</span><small>${count} song${count===1?"":"s"}</small></button>`;
 }
-function folder(name,list){
-  const n=list.filter(a=>draft.artists.has(a)).length;
-  return `<button class="folder" data-folder="${esc(name)}">${icon("folder")}<span>${esc(name)}<small>${list.length} artist${list.length===1?"":"s"} · ${n} selected</small></span>›</button>`;
+function folder(name){
+  const safe=esc(name);
+  return `<div class="folder">
+    <label class="folderCheck"><input type="checkbox" data-check="${safe}" aria-label="All artists in ${safe}"></label>
+    <button data-folder="${safe}">${icon("folder")}<span>${safe}<small></small></span>›</button>
+  </div>`;
 }
+function membersForBox(box){
+  const name=box.dataset.check;
+  return language?folderMembers(language,name):folderMembers(name);
+}
+function syncBox(box){
+  const list=membersForBox(box);
+  const count=list.filter(a=>draft.artists.has(a)).length;
+  box.disabled=!list.length;
+  box.checked=count>0&&count===list.length;
+  box.indeterminate=count>0&&count<list.length;
+  box.closest(".folder").querySelector("small").textContent=
+    list.length+(list.length===1?" artist":" artists")+" · "+count+" selected";
+}
+$("pkGrid").onchange=e=>{
+  const box=e.target.closest("[data-check]");
+  if(!box)return;
+  for(const a of membersForBox(box)){
+    if(box.checked)draft.artists.add(a);
+    else draft.artists.delete(a);
+  }
+  syncBox(box);
+  updateCount();
+};
 function updateCount(){
   $("pkCount").textContent=draft.artists.size+" selected";
   const ok=draft.audius||draft.artists.size||draft.songs||draft.chart;
@@ -56,7 +82,8 @@ function renderGrid(){
   grid.classList.toggle("folders",folders);
   if(folders){
     const keys=language?Object.keys(FOLDERS[language]):[...Object.keys(FOLDERS),...(custom.length?["Added"]:[])];
-    grid.innerHTML=keys.map(k=>folder(k,language?folderMembers(language,k):folderMembers(k))).join("");
+    grid.innerHTML=keys.map(folder).join("");
+    grid.querySelectorAll("[data-check]").forEach(syncBox);
   }else{
     const list=visible().sort((a,b)=>a.localeCompare(b));
     grid.innerHTML=list.map(card).join("")||'<div class="empty">No artists found.</div>';
