@@ -259,6 +259,14 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
 }
 @media(max-width:360px){#artistsBtn .lbl{display:none}}
 @media(max-height:740px){.disc{width:130px;height:130px}#signal{height:222px}}
+
+.settings{display:flex;gap:10px;margin:0 0 12px}
+.settings label{flex:1;min-width:0;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:8px 10px;color:var(--mut);font-size:12px}
+.settings select{flex:1;min-width:0;background:transparent;color:var(--fg);font:inherit;font-weight:700;font-size:14px;border:0;cursor:pointer}
+.settings option{background:#211c36}
+#dots progress{width:100%;accent-color:#a78bfa;height:9px}
+#signal{pointer-events:none}
+@media(max-width:400px){.settings label{padding:8px;gap:2px}.settings select{font-size:13px}.settings{gap:6px}}
 </style>
 </head>
 <body>
@@ -284,6 +292,16 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
     <div class="stat"><small>Played</small><b id="played">0</b></div>
   </section>
 
+  <div class="settings">
+    <label>Challenge <select id="length" aria-label="Challenge length">
+      <option value="10">10 songs</option><option value="50">50 songs</option>
+      <option value="100">100 songs</option><option value="0">Unlimited</option>
+    </select></label>
+    <label>Mode <select id="mode" aria-label="Game mode">
+      <option value="classic">Classic</option><option value="instrumental">Instrumental</option>
+      <option value="vocals">Vocals only</option>
+    </select></label>
+  </div>
   <div class="card">
     <div class="runline"><span id="position"></span><div id="dots"></div><button class="textbtn" id="summary">Recap</button></div>
     <div id="signal" aria-hidden="true"></div>
@@ -308,7 +326,7 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
 
     <button id="play"><span id="playIc">▶</span><span id="playLbl">Loading…</span></button>
     <div class="row">
-      <input id="guess" maxlength="180" aria-label="Song title" dir="auto" placeholder="Song title…" autocomplete="off" spellcheck="false">
+      <input id="guess" maxlength="180" aria-label="Song title" dir="auto" placeholder="Arabic, Arabizi or English…" autocomplete="off" spellcheck="false">
       <button id="go">Guess</button>
     </div>
     <div class="row">
@@ -332,10 +350,11 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
   <ol>
     <li>Tap <b>🎤 Artists</b> to choose who you want to hear.</li>
     <li>Press <b>Play</b> to hear a short clip of a mystery song.</li>
-    <li>Type the song title (English or Arabic) and hit <b>Guess</b>.</li>
+    <li>Guess in Arabic, Arabizi or English. For حبيبي, try 7abibi or habiby.</li>
     <li>Wrong or skipped? You unlock a longer clip.</li>
     <li>Small typos are OK. An artist hint costs one try.</li>
-    <li>Play sets of ten. Recap shows your latest set. Songs stay out of rotation until you start a new run or close the tab.</li>
+    <li>Choose 10, 50, 100 or Unlimited. Extend a challenge without repeating completed songs, or tap New run to reset.</li>
+    <li>Instrumental and Vocals only use on-device audio separation. The first use downloads about 95 MB. Some sound can bleed through.</li>
   </ol>
   <div class="ptable">
     <div>1s<b>5</b></div><div>3s<b>4</b></div><div>5s<b>3</b></div><div>15s<b>2</b></div><div>30s<b>1</b></div>
@@ -442,32 +461,97 @@ async function loadSource(s){
 
 const cover=t=>(t&&t.album&&(t.album.cover_xl||t.album.cover_big||t.album.cover_medium))||"";
 let generation=0, log=[], seen=new Set();
+const options=[10,50,100,0];
+let goal=store.get("length",10),mode=store.get("mode","classic");
+if(!options.includes(goal))goal=10;
+if(!["classic","vocals","instrumental"].includes(mode))mode="classic";
+const complete=()=>goal>0&&log.length>=goal;
+function showProgress(){
+  $("length").value=goal;$("mode").value=mode;
+  $("position").textContent=complete()?"Challenge complete":log.length+" / "+(goal||"∞");
+  $("dots").replaceChildren();
+  if(goal>10){
+    const bar=document.createElement("progress");
+    bar.max=goal;bar.value=log.length;bar.setAttribute("aria-label","Songs completed");
+    $("dots").append(bar);
+  }else if(!complete()){
+    const offset=goal?0:Math.max(0,log.length-9);
+    for(let i=offset;i<offset+10;i++){
+      const dot=document.createElement("i");
+      dot.className=i<log.length?(log[i].win?"hit":"miss"):i===log.length?"active":"";
+      $("dots").append(dot);
+    }
+  }
+  $("summary").disabled=!log.length;
+}
+$("length").onchange=()=>{
+  const choice=Number($("length").value);
+  if(choice&&choice<log.length){
+    $("length").value=goal;
+    setMsg("Start a new run to choose a shorter challenge.","bad");return;
+  }
+  const wasComplete=complete();
+  goal=choice;store.set("length",goal);saveRun();
+  if(complete()||wasComplete)newRound();
+};
+$("mode").onchange=()=>{
+  mode=$("mode").value;store.set("mode",mode);saveRun();
+  newRound();
+};
+let worker,abortWork,clipUrl;
+function clearClip(){
+  abortWork?.abort();abortWork=null;
+  if(clipUrl)URL.revokeObjectURL(clipUrl);
+  clipUrl=null;
+}
+async function prepareClip(track,token){
+  if(mode==="classic")return track.preview;
+  const controller=new AbortController();
+  abortWork=controller;
+  const signal=controller.signal;
+  setMsg(worker?"Preparing audio…":"Loading separation models · about 95 MB on first use");
+  const response=await fetch(track.preview,{signal:AbortSignal.any([signal,AbortSignal.timeout(18000)])});
+  if(!response.ok)throw Error("Preview unavailable");
+  const decoded=await new OfflineAudioContext(2,1,44100).decodeAudioData(await response.arrayBuffer());
+  signal.throwIfAborted();
+  const channels=[0,1].map(i=>decoded.getChannelData(Math.min(i,decoded.numberOfChannels-1)).slice());
+  const bytes=await new Promise((resolve,reject)=>{
+    worker??=new Worker("stems.js",{type:"module"});
+    const fail=()=>{
+      worker?.terminate();worker=null;reject(Error("Could not separate preview"));
+    };
+    const timeout=setTimeout(fail,120000);
+    signal.onabort=()=>{clearTimeout(timeout);fail();};
+    worker.onerror=()=>{clearTimeout(timeout);fail();};
+    worker.onmessage=({data})=>{
+      if(data.id!==token||signal.aborted)return;
+      if(data.status){setMsg(data.status);return;}
+      clearTimeout(timeout);signal.onabort=null;
+      if(data.error)fail();else resolve(data.wav);
+    };
+    worker.postMessage({channels,mode,id:token},channels.map(c=>c.buffer));
+  });
+  signal.throwIfAborted();
+  abortWork=null;
+  clipUrl=URL.createObjectURL(new Blob([bytes],{type:"audio/wav"}));
+  return clipUrl;
+}
 try{
   const saved=JSON.parse(sessionStorage.getItem("gts_run"));
   if(saved){
+    if(options.includes(saved.goal))goal=saved.goal;
+    if(["classic","vocals","instrumental"].includes(saved.mode))mode=saved.mode;
     log=saved.log;seen=new Set(saved.keys);score=saved.score;streak=saved.streak;
   }
 }catch{}
 function saveRun(){
-  try{sessionStorage.setItem("gts_run",JSON.stringify({keys:[...seen],log,score,streak}));}catch{}
+  try{sessionStorage.setItem("gts_run",JSON.stringify({keys:[...seen],log,score,streak,goal,mode}));}catch{}
   showProgress();
 }
-function showProgress(){
-  const n=log.length%10;
-  const count=n===0&&log.length&&done?10:n;
-  $("position").textContent="Set "+(Math.floor((log.length-count)/10)+1)+" · "+count+"/10";
-  $("dots").replaceChildren();
-  for(let i=0;i<10;i++){
-    const dot=document.createElement("i");
-    dot.className=i<count?(log[log.length-count+i].win?"hit":"miss"):i===count?"active":"";
-    $("dots").append(dot);
-  }
-  $("summary").disabled=!log.length;
-}
 function recap(){
-  const set=log.slice(Math.floor((log.length-1)/10)*10);
+  const set=log;
   $("recapTitle").textContent=set.filter(r=>r.win).length+" of "+set.length+" guessed";
-  $("total").textContent=set.reduce((a,r)=>a+r.points,0)+" / "+set.length*5+" points this set";
+  $("total").textContent=set.reduce((a,r)=>a+r.points,0)+" / "+set.length*5+" points"+(complete()?" · Challenge complete":" so far");
   $("tracklist").replaceChildren();
   for(const r of set){
     const li=document.createElement("li"),points=document.createElement("b");
@@ -493,12 +577,21 @@ function used(t){return unavailable.has(t.id)||songKeys(t).some(k=>seen.has(k));
 
 async function newRound(){
   const token=++generation;
-  stopClip();done=false;stage=0;round=null;results=[];showProgress();
+  stopClip();clearClip();done=false;stage=0;round=null;results=[];showProgress();
   $("hint").disabled=true;$("next").textContent="Next song →";
   $("reveal").classList.remove("show");$("next").disabled=true;$("guess").value="";$("guess").disabled=true;
   $("skip").disabled=true;$("go").disabled=true;$("history").innerHTML="";$("mystery").style.display="";
   $("disc").className="disc loading";$("backdrop").classList.remove("show");$("eq").style.display="";
   setMsg("Finding a song…");drawBars();updatePlay();updateProgress(0);
+  if(complete()){
+    $("disc").classList.remove("loading");
+    $("mystery").textContent="CHALLENGE COMPLETE";
+    $("playLbl").textContent=score+" / "+goal*5+" points";
+    setMsg("Choose a longer challenge or start a new run.","ok");
+    $("next").textContent="View results";$("next").disabled=false;
+    return;
+  }
+  $("mystery").textContent=({classic:"MYSTERY TRACK",vocals:"VOCALS ONLY",instrumental:"INSTRUMENTAL"})[mode];
   const queue=[...new Map(shuffled(SRC).map(s=>[s.v,s])).values()].filter(s=>!s.exhausted);
   let errors=false, budget=12;
   while(queue.length&&budget>0){
@@ -514,8 +607,20 @@ async function newRound(){
         const full=await dz("/track/"+t.id);
         if(token!==generation)return;
         if(!full.preview||full.readable===false||used(full)){unavailable.add(t.id);continue;}
-        round={track:full,extra:t._extra||[],keys:[...songKeys(t),...songKeys(full)]};
-        audio.src=full.preview;audio.load();
+        let clip;
+        try{clip=await prepareClip(full,token);}
+        catch{
+          if(token!==generation)return;
+          $("disc").classList.remove("loading");
+          $("playLbl").textContent="No clip loaded";
+          setMsg("Couldn't separate this preview. Try again or choose Classic.","bad");
+          $("next").textContent="Try again";$("next").disabled=false;
+          return;
+        }
+        if(token!==generation)return;
+        const arabic=GROUPS.Arabic.includes(s.v)||/[\u0621-\u064a]/.test(full.artist.name)||GROUPS.Arabic.some(a=>a.toLowerCase()===full.artist.name.toLowerCase()||artInfo[a]?.id===full.artist.id);
+        round={track:full,arabic,extra:t._extra||[],keys:[...songKeys(t),...songKeys(full)]};
+        audio.src=clip;audio.load();
         if(cover(full))new Image().src=cover(full);
         $("disc").classList.remove("loading");
         for(const id of ["hint","guess","go","skip"])$(id).disabled=false;
@@ -552,7 +657,7 @@ const isPlaying=()=>document.body.classList.contains("playing");
 function setPlaying(on){document.body.classList.toggle("playing",on);updatePlay();}
 function updatePlay(){
   let label;
-  if(!round)label="Loading…";
+  if(!round)label=complete()?"Challenge complete":"Loading…";
   else if(isPlaying())label=done?"Pause":"Stop";
   else label=done?"Replay preview":"Play "+STEPS[Math.min(stage,4)]+"s";
   $("playLbl").textContent=label;$("playIc").textContent=isPlaying()?"❚❚":"▶";$("play").disabled=!round;
@@ -607,7 +712,7 @@ function finish(win){
   round.keys.forEach(k=>seen.add(k));
   log.push({title:round.track.title_short||round.track.title,artist:round.track.artist.name,win,points:win?gained:0});
   saveRun();
-  if(log.length%10===0)$("next").textContent="Next set →";
+  if(complete())$("next").textContent="View results";
   played++;if(streak>best)best=streak;store.set("best",best);store.set("played",played);
   drawBars(results);
   const t=round.track, year=(t.album&&t.album.release_date||t.release_date||"").slice(0,4);
@@ -630,7 +735,11 @@ function submit(){
   const val=$("guess").value.trim();
   if(!val){setMsg("Type a guess first — or hit Skip for more audio.");shake();return;}
   const t=round.track,answers=[t.title,t.title_short,...round.extra];
-  if(isMatch(val,answers)){hist("ok",val);finish(true);}
+  for(const m of t.title.matchAll(/\(([^)]+)\)|\[([^\]]+)\]/g)){
+    const alias=m[1]||m[2];
+    if(/[\u0621-\u064a]/.test(alias))answers.push(alias);
+  }
+  if(isMatch(val,answers,round.arabic)){hist("ok",val);finish(true);}
   else{
     hist("bad",val);sfx("bad");shake();
     setMsg(stage<STEPS.length-1?`Not quite… ${STEPS[stage+1]}s clip unlocked`:"Not quite…","bad");
@@ -640,12 +749,12 @@ function submit(){
 $("go").onclick=submit;
 $("guess").addEventListener("keydown",e=>{if(e.key==="Enter")submit();});
 $("skip").onclick=()=>{if(!done&&round){hist("skip","Skipped");if(stage<STEPS.length-1)setMsg(`Skipped — ${STEPS[stage+1]}s clip unlocked`);advance();}};
-$("next").onclick=()=>{if(!round&&$("next").textContent==="Choose artists")openPicker();else newRound();};
+$("next").onclick=()=>{if(complete()){recap();return;}if(!round&&$("next").textContent==="Choose artists")openPicker();else newRound();};
 
 // ---------- keyboard shortcuts ----------
 document.addEventListener("keydown",e=>{
   const tag=e.target.tagName;
-  if((tag==="INPUT"&&e.target.type!=="range")||$("recap").open||$("help").open||$("picker").open)return;
+  if(tag==="SELECT"||(tag==="INPUT"&&e.target.type!=="range")||$("recap").open||$("help").open||$("picker").open)return;
   if(e.code==="Space"&&tag!=="BUTTON"){e.preventDefault();$("play").click();}
   else if(e.key.toLowerCase()==="n"&&!$("next").disabled)$("next").click();
 });

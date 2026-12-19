@@ -33,3 +33,19 @@ test("follow release and track pagination, filter unrelated artists and retry er
   assert.deepEqual((await catalog.expand()).map(t=>t.id).sort(),[1,2,3,4,5]);
   assert.equal(catalog.pending,false);
 });
+
+test("Arabic, English spellings, and Arabizi agree across regional variants",()=>{
+  for(const [title,...guesses] of [
+    ["حبيبي","7abibi","habiby","habeebi"],
+    ["قلبي","2alby","qalbi","galbi","albi","kalby"],
+    ["تملي معاك","tamally maak","tamali ma3ak"],
+    ["نور العين","noor el 3ein","nour el ain"],
+    ["خلاص","5alas","khalas"],
+    ["وحشتيني","wa7ashtiny","wahashteni"],
+    ["أنا بحبك","ana ba7ebak","ana bahebak"],
+    ["Tamally Maak","tamally ma3ak","تملي معاك"]
+  ])for(const guess of guesses)assert.ok(isMatch(guess,[title],true),guess);
+  for(const guess of ["hello","hob","7","3","ana bahebak","habibti"])
+    assert.ok(!isMatch(guess,["حبيبي"],true),guess);
+  assert.ok(!isMatch("bake",["book"]));
+});

@@ -22,13 +22,53 @@ function lev(a,b){
   }
   return prev[b.length];
 }
-function isMatch(guess,answers){
+// Compare Arabic and Arabizi as sounds, keeping consonants and allowing
+// unwritten vowels. The second pass accepts dialectal qaf and silent ain.
+function sounds(text,loose,dialect=""){
+  const letters={
+    ا:"a",ب:"b",ت:"t",ث:"s",ج:"j",ح:"h",خ:"X",د:"d",ذ:"z",
+    ر:"r",ز:"z",س:"s",ش:"S",ص:"s",ض:"d",ط:"t",ظ:"z",ع:"A",
+    غ:"G",ف:"f",ق:"q",ك:"k",ل:"l",م:"m",ن:"n",ه:"h",و:"w",
+    ي:"y",ء:"q",ئ:"q",ؤ:"q",پ:"p",ڤ:"v",
+    2:"q",3:"A",5:"X",6:"t",7:"h",8:"G",9:"s",g:"j"
+  };
+  if(dialect){
+    letters["ق"]=dialect;
+    letters["2"]=dialect;
+    letters["8"]=dialect;
+    letters["9"]=dialect;
+    letters.q=dialect;
+  }
+  let s=norm(text.replace(/3['’]/g,"gh").replace(/7['’]/g,"kh").replace(/6['’]/g,"z").replace(/9['’]/g,"d")).replace(/(?:sh|ch)/g,"S").replace(/kh/g,"X")
+    .replace(/gh/g,"G").replace(/th/g,"s").replace(/dh/g,"z")
+    .replace(/./gu,c=>letters[c]??c);
+  if(loose)s=s.replace(/A/g,"a").replace(/q/g,"a").replace(/[wy]/g,"a")
+    .replace(/h\b/g,"").replace(/G/g,"j");
+  return s.replace(/\s/g,"").replace(/[aeiou]+/g,"a").replace(/(.)\1+/g,"$1");
+}
+function arabiziMatch(guess,title,arabicArtist){
+  if(!title)return false;
+  const arabic=/[\u0621-\u064a]/;
+  const mixed=arabic.test(guess)!==arabic.test(title);
+  if(!mixed&&!arabicArtist&&!/[a-z][2356789]|[2356789][a-z]/i.test(guess+ " "+title))return false;
+  if(!/[\p{L}]/u.test(guess)||!/[\p{L}]/u.test(title))return false;
+  for(const [loose,dialect] of [[false,""],[true,""],[true,"j"],[true,"k"]]){
+    const a=sounds(guess,loose,dialect), b=sounds(title,loose,dialect);
+    const ga=a.replace(/a/g,""), gb=b.replace(/a/g,"");
+    if(a===b&&ga.length>=1&&a.length>=2)return true;
+    if(ga.length<2||gb.length<2)continue;
+    if(ga===gb&&(gb.length>=3||a[0]===b[0]))return true;
+    if(Math.min(ga.length,gb.length)>=5&&Math.abs(ga.length-gb.length)<=1&&lev(ga,gb)<=1)return true;
+  }
+  return false;
+}
+function isMatch(guess,answers,arabicArtist=false){
   const compact=x=>norm(x).replace(/\s/g,"");
   const g=compact(guess);
   return !!g&&answers.some(x=>{
     const n=compact(x);
     if(!n)return false;
-    if(g===n)return true;
+    if(g===n||arabiziMatch(guess,x,arabicArtist))return true;
     if(/^\d+$/.test(n)||g.length<3)return false;
     const tolerance=n.length<4?0:n.length<9?1:n.length<15?2:3;
     return Math.abs(g.length-n.length)<=tolerance&&lev(g,n)<=tolerance;
