@@ -164,3 +164,15 @@ test("backup supplies lyric clues and respects the primary provider cooldown",as
   for(const id of [1,2])assert.equal((await modes.puzzleFor(track(id),true)).provider,"Lyrics.ovh");
   assert.equal(calls,1);
 });
+
+test("vocal presets select the correct answer type and restore the matching label",()=>{
+  for(const [id,answer] of [["vocals","title"],["vocals-artist","artist"]]){
+    const settings=modes.presetSettings(id);
+    assert.equal(settings.mode,"vocals");
+    assert.equal(settings.target,answer);
+    assert.equal(modes.presetId(answer,"vocals"),id);
+  }
+  assert.equal(modes.presetId("artist","classic"),"artist");
+  assert.equal(modes.presetSettings("artist").mode,"classic");
+  assert.equal(modes.presetId("choice","vocals"),"choice");
+});

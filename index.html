@@ -119,7 +119,7 @@
     <li>Multiple Choice offers a 50/50 hint. Choosing all the wrong titles ends the round.</li>
     <li>Small typos are OK. An artist hint costs one try.</li>
     <li>Choose 10, 50, 100 or Unlimited. Extend a challenge without repeating completed songs, or tap New run to reset.</li>
-    <li>Instrumental and Vocals only use on-device audio separation. The first use downloads about 95 MB. Some sound can bleed through.</li>
+    <li>In Vocals Only, choose Song to guess the title or Artist to name the singer. Both use the same on-device audio separation as Instrumental. The first use downloads about 95 MB. Some sound can bleed through.</li>
   </ol>
   <div class="ptable">
     <div>1s<b>5</b></div><div>3s<b>4</b></div><div>5s<b>3</b></div><div>15s<b>2</b></div><div>30s<b>1</b></div>
@@ -437,6 +437,7 @@ async function newRound(){
   }
   $("mystery").textContent=({classic:"MYSTERY TRACK",vocals:"VOCALS ONLY",instrumental:"INSTRUMENTAL",reverse:"REVERSE"})[mode];
   if(target==="artist")$("mystery").textContent="NAME THE ARTIST";
+  if(mode==="vocals"&&target==="title")$("mystery").textContent="NAME THE SONG";
   if(target==="lyrics")$("mystery").textContent="NAME THE SONG";
   const queue=[...new Map(shuffled(SRC).map(s=>[s.v,s])).values()].filter(s=>!s.exhausted);
   if(target==="timeline"){

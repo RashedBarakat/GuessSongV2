@@ -10,13 +10,21 @@ const presets=[
   ["artist","Guess the Artist","Identify the performer.","artists"],
   ["lyrics","Lyrics","Identify the song from a line of lyrics.","help"],
   ["instrumental","Instrumental","Name the song without vocals.","volume"],
-  ["vocals","Vocals Only","Listen to the isolated singer.","bell"]
+  ["vocals","Vocals Only (Song)","Name the song from the isolated vocals.","music"],
+  ["vocals-artist","Vocals Only (Artist)","Identify the singer from the isolated vocals.","artists"]
 ];
 const audioModes=["classic","vocals","instrumental","reverse"];
 const targets=["title","artist","lyrics","false","cover","timeline","choice","double"];
 const visual=()=>["cover","timeline","lyrics","false"].includes(target);
 const fixedAudio=()=>visual()||target==="double";
-const presetId=()=>target==="title"&&mode!=="classic"?mode:target;
+function presetSettings(id){
+  if(id==="vocals-artist")return {target:"artist",mode:"vocals"};
+  return {target:targets.includes(id)?id:"title",mode:audioModes.includes(id)?id:"classic"};
+}
+function presetId(answer=target,audioStyle=mode){
+  if(answer==="artist"&&audioStyle==="vocals")return "vocals-artist";
+  return answer==="title"&&audioStyle!=="classic"?audioStyle:answer;
+}
 function initModes(){
   for(const [id,name,description,symbol] of presets){
     const b=document.createElement("button");
@@ -24,9 +32,10 @@ function initModes(){
     b.innerHTML=icon(symbol)+"<span>"+name+"<small>"+description+"</small></span>";
     b.onclick=()=>{
       $("modes").close();
-      if(id===presetId()&&(mode==="classic"||target==="title"))return;
-      target=targets.includes(id)?id:"title";
-      mode=audioModes.includes(id)?id:"classic";
+      const settings=presetSettings(id);
+      if(target===settings.target&&mode===settings.mode)return;
+      target=settings.target;
+      mode=settings.mode;
       store.set("target",target);store.set("mode",mode);
       rebuild();saveRun();newRound();
     };
