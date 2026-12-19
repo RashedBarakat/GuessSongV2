@@ -92,3 +92,25 @@ test("performer aliases and featured artists are valid, producers are excluded",
   for(const name of ["The Example","Example","Guest","Alias"])assert.ok(names.includes(name));
   assert.ok(!names.includes("Staff"));
 });
+
+test("each artist has a nonempty unique ID list and appears in exactly one genre folder",()=>{
+  const sandbox=vm.createContext({window:{}});
+  for(const file of ["songs.js","folders.js","library.js"])
+    vm.runInContext(fs.readFileSync(__dirname+"/"+file,"utf8"),sandbox);
+  const {ARTIST_GROUPS,FOLDERS,MUSIC_INDEX}=sandbox.window;
+  const roster=Object.values(ARTIST_GROUPS).flat().sort();
+  const folders=Object.values(FOLDERS).flatMap(l=>Object.values(l).flat()).sort();
+  assert.deepEqual(folders,roster);
+  assert.deepEqual(Object.keys(MUSIC_INDEX).sort(),roster);
+  const tracks=new Set(),artists=new Set();
+  for(const [name,[id,,,ids]] of Object.entries(MUSIC_INDEX)){
+    assert.ok(Number.isSafeInteger(id)&&!artists.has(id),name);
+    artists.add(id);
+    assert.ok(ids.length>0,name);
+    for(const track of ids){
+      assert.ok(Number.isSafeInteger(track)&&track>0&&!tracks.has(track),name);
+      tracks.add(track);
+    }
+  }
+  assert.ok(tracks.size>50000);
+});

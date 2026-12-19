@@ -3,369 +3,107 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0816">
+<meta name="theme-color" content="#f4f5fa">
 <title>Guess the Song</title>
+<link rel="preconnect" href="https://cdnt-preview.dzcdn.net">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@400;600&display=swap" rel="stylesheet">
-<style>
-:root{
-  --bg:#0a0816;--card:rgba(24,20,44,.66);--card2:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);
-  --fg:#f6f4ff;--mut:#a39fc2;--acc:#8b5cf6;--acc2:#ec4899;--acc3:#22d3ee;--ok:#22c55e;--bad:#f43f5e;
-  --grad:linear-gradient(135deg,var(--acc),var(--acc2));
-  color-scheme:dark}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);
-  font-family:"Outfit","Noto Kufi Arabic",system-ui,-apple-system,"Segoe UI",sans-serif;
-  display:flex;justify-content:center;padding:24px 16px 40px;overflow-x:hidden}
-
-/* ---------- animated background ---------- */
-.bg{position:fixed;inset:0;z-index:-2;overflow:hidden;pointer-events:none}
-.blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.5;animation:float 18s ease-in-out infinite}
-.b1{width:420px;height:420px;background:#7c3aed;top:-140px;left:-120px}
-.b2{width:380px;height:380px;background:#db2777;bottom:-140px;right:-100px;animation-delay:-6s}
-.b3{width:300px;height:300px;background:#0891b2;top:40%;left:55%;opacity:.3;animation-delay:-12s}
-@keyframes float{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(40px,-30px) scale(1.08)}66%{transform:translate(-30px,30px) scale(.95)}}
-.bg::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px);
-  background-size:22px 22px;-webkit-mask-image:radial-gradient(ellipse at center,#000 30%,transparent 75%);mask-image:radial-gradient(ellipse at center,#000 30%,transparent 75%)}
-#backdrop{position:fixed;inset:-15%;z-index:-1;background:center/cover no-repeat;filter:blur(70px) saturate(1.5);
-  opacity:0;transform:scale(1.1);transition:opacity 1.2s ease,transform 1.2s ease;pointer-events:none}
-#backdrop.show{opacity:.5;transform:scale(1)}
-#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
-
-main{width:100%;max-width:480px}
-
-/* ---------- header ---------- */
-header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-.logo{width:48px;height:48px;border-radius:15px;background:var(--grad);display:grid;place-items:center;font-size:24px;
-  box-shadow:0 8px 26px rgba(139,92,246,.5);flex-shrink:0}
-header h1{font-size:25px;font-weight:800;margin:0;letter-spacing:-.02em;line-height:1.1}
-header h1 span{background:linear-gradient(90deg,#c4b5fd,#f9a8d4,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
-header p{margin:3px 0 0;color:var(--mut);font-size:13px}
-.hbtns{margin-left:auto;display:flex;gap:6px}
-button.icon{width:40px;height:40px;padding:0;border-radius:12px;background:var(--card2);border:1px solid var(--line);
-  color:var(--fg);font-size:16px;display:grid;place-items:center;box-shadow:none}
-button.icon:hover{background:rgba(255,255,255,.1)}
-button.pill{height:40px;padding:0 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line);color:var(--fg);
-  font-size:14px;display:flex;align-items:center;gap:6px;box-shadow:none}
-button.pill:hover{background:rgba(255,255,255,.1)}
-.badge{min-width:22px;height:20px;padding:0 6px;border-radius:10px;background:var(--grad);font-size:11px;font-weight:700;display:grid;place-items:center}
-@media (max-width:480px){#artistsBtn .lbl{display:none}header p{display:none}}
-
-/* ---------- stats ---------- */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
-.stat{position:relative;background:var(--card);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-  border:1px solid var(--line);border-radius:14px;padding:10px 6px;text-align:center}
-.stat small{display:block;font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.09em}
-.stat b{font-size:21px;font-weight:700;display:inline-block;font-variant-numeric:tabular-nums}
-.stat b.bump{animation:bump .55s ease}
-@keyframes bump{40%{transform:scale(1.4);color:#fde68a}}
-.pop{position:absolute;left:50%;top:0;font-weight:800;color:#fde68a;font-size:18px;pointer-events:none;
-  text-shadow:0 2px 10px rgba(0,0,0,.5);animation:pop 1.1s ease forwards}
-@keyframes pop{0%{opacity:0;transform:translate(-50%,0) scale(.6)}20%{opacity:1;transform:translate(-50%,-14px) scale(1.15)}100%{opacity:0;transform:translate(-50%,-46px) scale(1)}}
-
-/* ---------- card ---------- */
-.card{background:var(--card);backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);
-  border:1px solid var(--line);border-radius:26px;padding:22px;
-  box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06)}
-
-/* ---------- vinyl / cover flip ---------- */
-.disc{width:210px;height:210px;margin:4px auto 12px;perspective:1200px}
-.flip{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform 1s cubic-bezier(.2,.9,.25,1)}
-.disc.revealed .flip{transform:rotateY(180deg)}
-.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.vinyl{border-radius:50%;background:repeating-radial-gradient(circle,#121118 0 1.5px,#1d1b25 1.5px 3px);
-  box-shadow:0 20px 50px rgba(0,0,0,.6),0 0 0 6px rgba(255,255,255,.03)}
-.vinyl::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
-  background:conic-gradient(from 20deg,transparent 0 12%,rgba(255,255,255,.1) 17%,transparent 22% 62%,rgba(255,255,255,.1) 67%,transparent 72%)}
-.spin{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;animation:spin 2.2s linear infinite;animation-play-state:paused}
-body.playing .disc:not(.revealed) .spin{animation-play-state:running}
-@keyframes spin{to{transform:rotate(360deg)}}
-.label{width:78px;height:78px;border-radius:50%;background:var(--grad);display:grid;place-items:center;
-  font-size:32px;font-weight:800;color:#fff;box-shadow:inset 0 0 0 5px rgba(0,0,0,.18),0 0 30px rgba(236,72,153,.35)}
-.disc.loading .label{animation:pulse 1.1s ease-in-out infinite}
-@keyframes pulse{50%{transform:scale(.88);opacity:.6}}
-.back{transform:rotateY(180deg);border-radius:22px;overflow:hidden;background:#15131f;
-  box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 60px rgba(236,72,153,.25)}
-.back img{width:100%;height:100%;object-fit:cover;display:block}
-.disc.win .back{box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 3px var(--ok),0 0 70px rgba(34,197,94,.45)}
-.disc.lose .back{box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 3px var(--bad),0 0 60px rgba(244,63,94,.35)}
-
-#mystery{text-align:center;color:var(--mut);font-size:14px;letter-spacing:.2em;margin-bottom:6px}
-
-/* ---------- reveal ---------- */
-#reveal{display:none;text-align:center;margin-bottom:14px}
-#reveal.show{display:block;animation:fadeup .6s ease .35s both}
-@keyframes fadeup{from{opacity:0;transform:translateY(10px)}}
-#rt{display:block;font-size:23px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
-#ra{font-size:16px;opacity:.9}
-#ral{color:var(--mut);font-size:13px;margin-top:3px}
-.links{display:flex;justify-content:center;margin-top:12px}
-.links a{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;
-  color:var(--fg);text-decoration:none;background:var(--card2);border:1px solid var(--line);transition:background .2s}
-.links a:hover{background:rgba(255,255,255,.1)}
-
-/* ---------- equalizer ---------- */
-.eq{display:flex;gap:4px;justify-content:center;align-items:flex-end;height:22px;margin-bottom:14px}
-.eq i{width:4px;height:4px;border-radius:2px;background:linear-gradient(var(--acc2),var(--acc))}
-body.playing .eq i{animation:eq .9s ease-in-out infinite}
-.eq i:nth-child(2){animation-duration:.7s;animation-delay:-.3s}
-.eq i:nth-child(3){animation-duration:1.1s;animation-delay:-.5s}
-.eq i:nth-child(4){animation-duration:.8s;animation-delay:-.1s}
-.eq i:nth-child(5){animation-duration:1s;animation-delay:-.6s}
-.eq i:nth-child(6){animation-duration:.75s;animation-delay:-.2s}
-.eq i:nth-child(7){animation-duration:.95s;animation-delay:-.4s}
-@keyframes eq{0%,100%{height:4px}50%{height:22px}}
-
-/* ---------- clip steps ---------- */
-.bars{display:flex;gap:6px;margin-bottom:6px}
-.bar{position:relative;flex:1;height:40px;border-radius:11px;background:rgba(255,255,255,.06);border:1px solid var(--line);
-  overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--mut);transition:.3s}
-.bar .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(139,92,246,.6),rgba(236,72,153,.6))}
-.bar .lbl{position:relative}
-.bar.cur{border-color:var(--acc);color:var(--fg);box-shadow:0 0 0 3px rgba(139,92,246,.25)}
-.bar.locked{opacity:.45}
-.bar.bad{background:rgba(244,63,94,.85);border-color:transparent;color:#fff}
-.bar.ok{background:var(--ok);border-color:transparent;color:#fff;animation:bump .6s}
-.bar.bad .fill,.bar.ok .fill{background:rgba(255,255,255,.28)}
-.timebar{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:14px;font-variant-numeric:tabular-nums}
-
-/* ---------- controls ---------- */
-button{font:inherit;border:0;border-radius:12px;padding:12px 16px;cursor:pointer;background:var(--grad);color:#fff;font-weight:600;
-  transition:transform .12s,filter .2s,opacity .2s,background .2s}
-button:hover:not(:disabled){filter:brightness(1.12)}
-button:active:not(:disabled){transform:scale(.97)}
-button.sec{background:var(--card2);border:1px solid var(--line);color:var(--fg)}
-button:disabled{opacity:.4;cursor:not-allowed}
-#play{width:100%;font-size:17px;padding:15px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:10px;
-  box-shadow:0 10px 30px rgba(139,92,246,.38)}
-#playIc{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:11px}
-.row{display:flex;gap:8px;margin-top:10px}
-input#guess{flex:1;font:inherit;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);
-  color:var(--fg);min-width:0;outline:none;transition:border-color .2s,box-shadow .2s}
-input#guess:focus{border-color:var(--acc);box-shadow:0 0 0 4px rgba(139,92,246,.22)}
-input#guess::placeholder{color:#7d79a0}
-input#guess:disabled{opacity:.5}
-.shake{animation:shake .45s}
-@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
-
-#msg{min-height:22px;margin-top:14px;color:var(--mut);font-size:14px;text-align:center;font-weight:500}
-#msg.ok{color:#86efac}#msg.bad{color:#fda4af}
-
-.history{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:6px}
-.history li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:var(--card2);
-  border:1px solid var(--line);font-size:14px;animation:slide .3s ease}
-.history .hi{width:20px;text-align:center;font-weight:800}
-.history .ht{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
-.history .tag{margin-left:auto;font-size:11px;color:var(--mut)}
-.history li.bad .hi{color:var(--bad)}.history li.skip .hi,.history li.skip .ht{color:var(--mut)}
-.history li.ok{border-color:rgba(34,197,94,.5)}.history li.ok .hi{color:var(--ok)}
-@keyframes slide{from{opacity:0;transform:translateY(-6px)}}
-
-/* ---------- footer ---------- */
-footer{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--mut);font-size:12px}
-kbd{font-family:inherit;font-size:11px;padding:2px 6px;border-radius:6px;background:var(--card2);border:1px solid var(--line);color:var(--fg)}
-.vol{display:flex;align-items:center;gap:8px}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100px;height:4px;border-radius:4px;background:rgba(255,255,255,.15);outline:none}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--acc2);cursor:pointer}
-input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--acc2);cursor:pointer}
-
-/* ---------- help dialog ---------- */
-dialog{border:1px solid var(--line);border-radius:22px;background:#15122a;color:var(--fg);padding:22px;max-width:380px;width:calc(100% - 32px)}
-dialog::backdrop{background:rgba(5,4,12,.7);backdrop-filter:blur(4px)}
-dialog h2{margin:0 0 10px;font-size:20px}
-dialog ol{padding-left:18px;margin:0 0 12px;color:#d6d3ec;font-size:14px;line-height:1.6}
-.ptable{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:16px;text-align:center;font-size:12px}
-.ptable div{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 0}
-.ptable b{display:block;font-size:16px;color:#fde68a}
-#help button{width:100%}
-
-/* ---------- artists picker ---------- */
-#picker{max-width:640px;padding:0;overflow:hidden}
-#picker[open]{display:flex;flex-direction:column;max-height:88vh}
-.ph{padding:18px 20px 12px;border-bottom:1px solid var(--line)}
-.ph h2{margin:0 0 12px;display:flex;align-items:center;gap:10px}
-.ph h2 small{font-size:13px;font-weight:500;color:var(--mut);margin-left:auto}
-.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
-.tab{padding:8px 14px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--mut);font-size:13px}
-.tab.on{background:var(--grad);color:#fff;border-color:transparent}
-.tools{display:flex;gap:8px}
-.tools input{flex:1;min-width:0;font:inherit;font-size:14px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--fg);outline:none}
-.tools input:focus{border-color:var(--acc)}
-.tools button{padding:8px 12px;font-size:13px}
-.extras{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
-.toggle{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:13px;cursor:pointer;user-select:none}
-.toggle input{accent-color:var(--acc2);width:16px;height:16px;margin:0}
-.grid{flex:1;overflow-y:auto;padding:14px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;align-content:start}
-.grid h3{grid-column:1/-1;margin:6px 0 0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between;align-items:center}
-.grid h3 button{font-size:11px;padding:4px 10px;letter-spacing:0;text-transform:none}
-.ac{position:relative;cursor:pointer;border-radius:16px;padding:12px 8px 10px;text-align:center;background:var(--card2);border:1px solid var(--line);transition:.2s;user-select:none}
-.ac:hover{background:rgba(255,255,255,.08);transform:translateY(-2px)}
-.ac .pic{width:66px;height:66px;margin:0 auto 8px;border-radius:50%;background:linear-gradient(135deg,#3b2d6b,#5b2150) center/cover;
-  display:grid;place-items:center;font-weight:800;font-size:22px;color:rgba(255,255,255,.75);filter:grayscale(.85) brightness(.7);transition:.25s}
-.ac .nm{font-size:12.5px;line-height:1.25;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ac .ck{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.25);display:grid;place-items:center;font-size:11px;color:transparent;transition:.2s}
-.ac.on{border-color:var(--acc);background:rgba(139,92,246,.14);box-shadow:0 0 0 1px var(--acc) inset}
-.ac.on .pic{filter:none;box-shadow:0 0 0 3px var(--acc2),0 8px 20px rgba(236,72,153,.35)}
-.ac.on .nm{color:var(--fg)}
-.ac.on .ck{background:var(--grad);border-color:transparent;color:#fff}
-.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:30px 0}
-.pf{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
-.pf span{color:var(--mut);font-size:13px;flex:1}
-
-@media (max-width:420px){.disc{width:180px;height:180px}.stat b{font-size:18px}header h1{font-size:22px}.grid{grid-template-columns:repeat(3,1fr);padding:12px}}
-@media (prefers-reduced-motion:reduce){.blob,body.playing .eq i,.spin{animation:none!important}}
-
-.runline{display:flex;align-items:center;gap:12px;font-size:13px;color:#ddd6fe;font-weight:600;margin-bottom:14px}
-#dots{display:flex;flex:1;gap:4px}
-#dots i{height:6px;flex:1;background:#ffffff21;border-radius:5px}
-#dots .hit{background:#34d399}
-#dots .miss{background:#fb7185}
-#dots .active{background:#c4b5fd;box-shadow:0 0 9px #a78bfa}
-button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:transparent;padding:5px;box-shadow:none}
-#tracklist{padding:0;list-style:none;max-height:46vh;overflow:auto}
-#tracklist li{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
-#tracklist b{min-width:24px;color:var(--acc3)}
-#total{color:var(--mut)}
-.tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:5px}
-.tab{white-space:nowrap}
-#remote{font-size:13px}
-#pkGrid{min-height:100px}
-@media(max-width:480px){.ph,.pf{padding:10px}.card{padding:14px}.tools button{padding:7px}.toggle{font-size:11px}.pf span{font-size:11px}header{gap:6px}.logo{display:none}}
-@media(max-height:650px){.disc{width:135px;height:135px}#picker[open]{overflow:auto}.grid{flex:none;overflow:visible}}
-
-.card{position:relative;isolation:isolate}
-#signal{position:absolute;inset:0 0 auto;height:320px;z-index:-1;display:flex;align-items:center;justify-content:space-between;overflow:hidden;border-radius:inherit;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
-#signal i{width:3px;background:linear-gradient(#ec4899,#a78bfa,#22d3ee);opacity:.55;border-radius:6px}
-@media(prefers-reduced-motion:no-preference){
-  body.playing #signal i{animation:pulseBar .7s ease-in-out infinite alternate}
-  @keyframes pulseBar{from{transform:scaleY(.4)}to{transform:scaleY(1.6)}}
-}
-#eq{display:none}
-#mystery{font-size:11px;letter-spacing:.22em;margin:14px 0 18px;font-weight:700;color:#c4b5fd}
-#msg{margin-top:6px}
-#skip,#next{padding:12px 6px;font-size:14px}
-#play{background:linear-gradient(110deg,#7045d7,#bf3181)}
-#go{background:#7644cb}
-#artistsBtn .lbl{display:inline}
-@media(max-width:480px){
- body{padding:12px 12px 18px}
- header h1{font-size:19px}
- .disc{width:164px;height:164px}
- #signal{height:248px}
- .runline{margin-bottom:10px}
- footer>span{display:none}footer{justify-content:center}
- #artistsBtn{padding:7px 8px}
-}
-@media(max-width:360px){#artistsBtn .lbl{display:none}}
-@media(max-height:740px){.disc{width:130px;height:130px}#signal{height:222px}}
-
-.settings{display:flex;gap:10px;margin:0 0 12px}
-.settings label{flex:1;min-width:0;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:8px 10px;color:var(--mut);font-size:12px}
-.settings select{flex:1;min-width:0;background:transparent;color:var(--fg);font:inherit;font-weight:700;font-size:14px;border:0;cursor:pointer}
-.settings option{background:#211c36}
-#dots progress{width:100%;accent-color:#a78bfa;height:9px}
-#signal{pointer-events:none}
-@media(max-width:400px){.settings label{padding:8px;gap:2px}.settings select{font-size:13px}.settings{gap:6px}}
-
-.settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#clue{padding:22px 12px;text-align:center;line-height:1.65;font-weight:600;font-size:21px;overflow-wrap:anywhere}
-#clue small{display:block;font-size:11px;letter-spacing:.12em;color:#c4b5fd;margin-bottom:14px}
-.lyricRound #signal,.lyricRound #disc,.lyricRound #play,.lyricRound .timebar{display:none}
-.lyricRound #mystery{margin-top:0}
-.settings select:disabled{opacity:.55}
-@media(max-width:370px){.settings label{display:block;padding:5px 10px}.settings select{display:block;width:100%}}
-</style>
+<link rel="preload" as="script" href="library.js">
+<link rel="stylesheet" href="game.css">
 </head>
 <body>
-<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
-<div id="backdrop"></div>
 <canvas id="confetti"></canvas>
 
 <main>
   <header>
-    <div class="logo">🎧</div>
-    <div><h1>Guess the <span>Song</span></h1><p>Listen. Guess. Beat your streak.</p></div>
+    <a class="brand" href="./" aria-label="Guess the Song home"><span class="logo"><i></i><i></i><i></i><i></i><i></i></span><h1>Guess the <em>Song</em></h1></a>
     <div class="hbtns">
-      <button class="pill" id="artistsBtn" title="Choose artists">🎤 <span class="lbl">Artists</span> <span class="badge" id="artBadge">All</span></button>
-      <button class="icon" id="sfx" title="Sound effects"></button>
-      <button class="icon" id="helpBtn" title="How to play">?</button>
+      <button id="artistsBtn" title="Choose artists"><i data-icon="artists"></i>Artists <span id="artBadge">All</span></button>
+      <button class="icon" id="sfx" title="Toggle sound effects" aria-label="Sound effects"><i data-icon="bell"></i></button>
+      <button class="icon" id="helpBtn" title="How to play" aria-label="How to play"><i data-icon="help"></i></button>
     </div>
   </header>
 
-  <section class="stats">
-    <div class="stat"><small>Score</small><b id="score">0</b></div>
-    <div class="stat"><small>Streak</small><b id="streak">0</b></div>
-    <div class="stat"><small>Best</small><b id="best">0</b></div>
-    <div class="stat"><small>Played</small><b id="played">0</b></div>
+  <section class="card">
+    <div class="runline"><span id="position"></span><div id="dots"></div><button id="summary"><i data-icon="history"></i> Recap</button></div>
+    <div class="stage">
+      <div id="backdrop"></div>
+      <div id="signal" aria-hidden="true"></div>
+      <div class="sparks" aria-hidden="true"><b>✦</b><b>✦</b><b>✦</b></div>
+      <div class="disc loading" id="disc">
+        <div class="flip">
+          <div class="face vinyl"><div class="spin"><div class="label">
+            <svg viewBox="0 0 100 100" aria-hidden="true"><defs><path id="arc" d="M 12,50 a 38,38 0 1,1 76,0 a 38,38 0 1,1 -76,0"/></defs>
+              <text><textPath href="#arc" startOffset="25%" text-anchor="middle">GUESS THE SONG</textPath></text>
+              <text><textPath href="#arc" startOffset="75%" text-anchor="middle">✦ SIDE A ✦</textPath></text>
+              <circle cx="50" cy="50" r="29" fill="none" stroke="currentColor" opacity=".4"/>
+              <circle cx="50" cy="50" r="6" fill="currentColor"/>
+              <path d="M39 30h22m-16 40h10" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+          </div></div></div>
+          <div class="face back"><img id="art" alt="Album cover"></div>
+        </div>
+      </div>
+      <div id="clue" hidden><small>LYRICS FROM LRCLIB</small><div id="line" dir="auto"></div></div>
+      <div id="mystery">MYSTERY TRACK</div>
+      <div id="reveal"><b id="rt" dir="auto"></b><span id="ra" dir="auto"></span><div id="ral"></div><a id="dzlink" href="#" target="_blank" rel="noopener">Listen on Deezer ↗</a></div>
+      <div id="eq" hidden></div>
+    </div>
+    <div class="controls">
+      <div class="transport">
+        <button id="play"><span id="playIc">▶</span><span id="playLbl">Loading…</span></button>
+        <div class="timeline"><div class="bars" id="bars"></div><div class="timebar"><span id="tcur">0:00</span><span id="tinfo">1s unlocked</span></div></div>
+      </div>
+      <div class="entry"><i data-icon="music"></i><input id="guess" maxlength="180" aria-label="Song title" dir="auto" placeholder="Enter the song title…" autocomplete="off" spellcheck="false">
+        <button id="go">Guess <i data-icon="arrow"></i></button></div>
+      <div class="actions">
+        <button id="hint"></button><button id="skip"></button><button id="next" disabled>Next song →</button>
+      </div>
+      <div id="msg" role="status">Loading…</div>
+      <ul class="history" id="history"></ul>
+    </div>
   </section>
 
-  <div class="settings">
-    <label>Challenge <select id="length" aria-label="Challenge length">
+  <aside>
+    <section class="stats">
+      <div class="stat points"><small>Score</small><b id="score">0</b><span>pts</span></div>
+      <svg class="swirl" viewBox="0 0 175 112" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.15" transform="rotate(-29 110 45)" id="rings"></g><path fill="#ffda57" d="M96 15 Q99 41 122 42 Q100 48 99 69 Q94 45 73 44 Q95 39 96 15Z"/><path fill="#fff" d="M62 9 Q64 20 75 21 Q65 23 64 34 Q61 23 51 22 Q62 20 62 9Z"/></svg>
+      <div class="stat"><small><i data-icon="bolt"></i>Streak</small><b id="streak">0</b></div>
+      <div class="stat"><small><i data-icon="cup"></i>Best</small><b id="best">0</b></div>
+      <div class="stat"><small><i data-icon="disc"></i>Played</small><b id="played">0</b></div>
+    </section>
+    <section class="settings">
+      <h2><i data-icon="sliders"></i>Game settings</h2>
+          <label><span><i data-icon="cup"></i>Challenge</span><select id="length" aria-label="Challenge length">
       <option value="10">10 songs</option><option value="50">50 songs</option>
       <option value="100">100 songs</option><option value="0">Unlimited</option>
     </select></label>
-    <label>Audio <select id="mode" aria-label="Game mode">
+    <label><span><i data-icon="audio"></i>Audio</span><select id="mode" aria-label="Game mode">
       <option value="classic">Classic</option><option value="instrumental">Instrumental</option>
       <option value="vocals">Vocals only</option><option value="silent" hidden disabled>Text only</option>
     </select></label>
-    <label>Guess <select id="target" aria-label="Guessing mode">
+    <label><span><i data-icon="music"></i>Guess</span><select id="target" aria-label="Guessing mode">
       <option value="title">Song title</option><option value="artist">Artist</option><option value="lyrics">Lyrics</option>
     </select></label>
-    <label>Era <select id="era" aria-label="Release decade">
+    <label><span><i data-icon="calendar"></i>Era</span><select id="era" aria-label="Release decade">
       <option value="0">All years</option><option value="2020">2020s</option>
       <option value="2010">2010s</option><option value="2000">2000s</option>
       <option value="1990">1990s</option><option value="1">Before 1990</option>
     </select></label>
-  </div>
-  <div class="card">
-    <div class="runline"><span id="position"></span><div id="dots"></div><button class="textbtn" id="summary">Recap</button></div>
-    <div id="signal" aria-hidden="true"></div>
-    <div class="disc loading" id="disc">
-      <div class="flip">
-        <div class="face vinyl"><div class="spin"><div class="label">?</div></div></div>
-        <div class="face back"><img id="art" alt="Album cover"></div>
-      </div>
-    </div>
-    <div id="clue" hidden><small>LYRICS FROM LRCLIB</small><div id="line" dir="auto"></div></div>
-    <div id="mystery">MYSTERY TRACK</div>
-    <div id="reveal">
-      <b id="rt"></b>
-      <span id="ra"></span>
-      <div id="ral"></div>
-      <div class="links"><a id="dzlink" href="#" target="_blank" rel="noopener">▶ Listen on Deezer ↗</a></div>
-    </div>
-
-    <div class="eq" id="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-
-    <div class="bars" id="bars"></div>
-    <div class="timebar"><span id="tcur">0:00</span><span id="tinfo">1s unlocked</span></div>
-
-    <button id="play"><span id="playIc">▶</span><span id="playLbl">Loading…</span></button>
-    <div class="row">
-      <input id="guess" maxlength="180" aria-label="Song title" dir="auto" placeholder="Arabic, Arabizi or English…" autocomplete="off" spellcheck="false">
-      <button id="go">Guess</button>
-    </div>
-    <div class="row">
-      <button class="sec" id="skip" style="flex:1">Skip for more</button>
-      <button class="sec" id="next" style="flex:1" disabled>Next song →</button>
-    </div>
-    <div class="runline" style="justify-content:space-between;margin:6px 0"><button class="textbtn" id="hint">Artist hint · 1 try</button><button class="textbtn" id="restart">New run ↻</button></div>
-    <div id="msg" role="status">Loading…</div>
-    <ul class="history" id="history"></ul>
-  </div>
-
+      <button id="restart"><i data-icon="restart"></i> New run</button>
+    </section>
+  </aside>
   <footer>
-    <span><kbd>Space</kbd> play · <kbd>Enter</kbd> guess · <kbd>N</kbd> next</span>
-    <label class="vol">🔉 <input type="range" id="vol" min="0" max="1" step="0.01"></label>
+    <span><kbd>Space</kbd> Play <kbd>Enter</kbd> Guess <kbd>N</kbd> Next</span>
+    <label class="vol"><i data-icon="volume"></i><input aria-label="Volume" type="range" id="vol" min="0" max="1" step="0.01"></label>
   </footer>
 </main>
-
 <dialog id="recap"><h2 id="recapTitle"></h2><div id="total"></div><ul id="tracklist"></ul><button id="resume" class="sec">Back to game</button></dialog>
 <dialog id="help">
-  <h2>🎵 How to play</h2>
+  <h2>How to play</h2>
   <ol>
-    <li>Tap <b>🎤 Artists</b> to choose who you want to hear.</li>
+    <li>Tap <b>Artists</b> to choose who you want to hear.</li>
     <li>Press <b>Play</b> to hear a short clip of a mystery song.</li>
     <li>Guess in Arabic, Arabizi or English. For حبيبي, try 7abibi or habiby.</li>
     <li>Wrong or skipped? You unlock a longer clip.</li>
@@ -383,24 +121,28 @@ button.textbtn{font:inherit;font-weight:600;color:#c4b5fd;border:0;background:tr
 
 <dialog id="picker">
   <div class="ph">
-    <h2>🎤 Choose artists <small id="pkCount"></small></h2>
-    <div class="tabs" id="tabs"></div>
+    <h2>Choose artists <small id="pkCount"></small></h2>
+
     <div class="tools">
-      <input id="pkSearch" placeholder="Search artists…" autocomplete="off" dir="auto">
+      <input id="pkSearch" aria-label="Search all artists" placeholder="Search all artists…" autocomplete="off" dir="auto">
       <button class="sec" id="pkAll">Select all</button>
       <button class="sec" id="pkNone">Clear</button>
     </div>
     <button id="remote" class="textbtn">Search Deezer for more artists</button>
+    <div class="tabs" id="tabs"></div>
     <div class="extras">
       <label class="toggle"><input type="checkbox" id="optAudius"> Audius Trending</label>
-      <label class="toggle"><input type="checkbox" id="optSongs"> ⭐ Hand-picked extras</label>
-      <label class="toggle"><input type="checkbox" id="optChart"> 🌍 Global Top 100 chart</label>
+      <label class="toggle"><input type="checkbox" id="optSongs"> Hand-picked extras</label>
+      <label class="toggle"><input type="checkbox" id="optChart"> Global Top 100 chart</label>
     </div>
   </div>
   <div class="grid" id="pkGrid"></div>
   <div class="pf"><span id="pkHint"></span><button class="sec" id="pkCancel">Cancel</button><button id="pkSave">Save &amp; play</button></div>
 </dialog>
 
+<script src="icons.js"></script>
+<script src="library.js"></script>
+<script src="folders.js"></script>
 <script src="songs.js"></script>
 <script src="catalog.js"></script>
 <script src="providers.js"></script>
@@ -428,19 +170,56 @@ async function dz(p){
 }
 
 // ---------- song pool & artist selection ----------
-const GROUPS=window.ARTIST_GROUPS||{"My artists":window.ARTISTS||[]};
-const custom=store.get("custom",[]);if(custom.length)GROUPS.Added=custom;
-const ALL_ARTISTS=[...new Set(Object.values(GROUPS).flat())];
-const library=()=>[...new Set(Object.entries(GROUPS).filter(([g])=>g!=="Results").flatMap(([,l])=>l))];
+// Only store identifiers, never expiring preview URLs. Fetch fresh metadata for
+// the one track we actually need. Cached custom artists use the same shape.
+const artInfo=Object.create(null),savedArtists=store.get("artInfo",{});
+for(const [n,[id,alias,hash,ids]] of Object.entries(MUSIC_INDEX)){
+  if(!ids.length)continue;
+  artInfo[n]={id,name:alias||n,ids,pic:hash?"https://cdn-images.dzcdn.net/images/artist/"+hash+"/250x250-000000-80-0-0.jpg":""};
+}
+const custom=[],legacy=[];
+for(const n of store.get("custom",[])){
+  if(artInfo[n])continue;
+  const info=savedArtists[n];
+  if(info?.ids?.length){artInfo[n]=info;custom.push(n);}
+  else if(info?.id)legacy.push([n,info]);
+}
+const GROUPS=window.ARTIST_GROUPS;
+const ALL_ARTISTS=Object.keys(artInfo);
+
+async function checkArtist(a){
+  const tracks=await dz("/artist/"+a.id+"/top?limit=100");
+  const playable=t=>t.preview&&t.readable!==false&&t.duration>=30;
+  let ids=tracks.data.filter(t=>playable(t)&&t.artist?.id===a.id).map(t=>t.id);
+  if(!ids.length){
+    const more=await dz("/search?q="+encodeURIComponent(a.name)+"&limit=100");
+    ids=more.data.filter(t=>playable(t)&&t.artist?.id===a.id).map(t=>t.id);
+  }
+  if(ids.length)return {id:a.id,name:a.name,pic:a.picture_medium||a.pic||"",ids:[...new Set(ids)]};
+}
+async function restoreLegacy(){
+  for(const [n,a] of legacy){
+    try{
+      const info=await checkArtist(a);
+      if(!info||artInfo[n])continue;
+      artInfo[n]=info;custom.push(n);ALL_ARTISTS.push(n);
+      if(store.get("artists",[])?.includes(n)){sel.artists.push(n);rebuild();}
+    }catch{}
+  }
+  if(legacy.length)store.set("artInfo",Object.fromEntries(custom.map(n=>[n,artInfo[n]])));
+}
 const ALIASES=window.ARTIST_ALIASES||{};
 const blocked=a=>(window.BLOCKLIST||[]).some(b=>b.toLowerCase()===(a||"").toLowerCase());
-const has=(hay,needle)=>{const n=norm(needle);return !!n&&(" "+hay+" ").includes(" "+n+" ");};
-// tie each hand-picked song to every known artist named in its search text
-const SONG_META=(window.SONGS||[]).map(x=>{const h=norm(x.q);
-  return {x,artists:ALL_ARTISTS.filter(a=>has(h,a)||(ALIASES[a]||[]).some(al=>has(h,al)))};});
+// Normalize each artist just once, instead of once for every search phrase.
+const aliasesByArtist=ALL_ARTISTS.map(name=>[name,[name,...(ALIASES[name]||[])].map(norm).filter(Boolean)]);
+const SONG_META=(window.SONGS||[]).map(x=>{
+  const h=" "+norm(x.q)+" ";
+  return {x,artists:aliasesByArtist.filter(([,keys])=>keys.some(k=>h.includes(" "+k+" "))).map(([a])=>a)};
+});
 
 let sel={audius:store.get("optAudius",false),artists:store.get("artists",null)||ALL_ARTISTS.slice(),songs:store.get("optSongs",true),chart:store.get("optChart",!!window.USE_CHART)};
-sel.artists=sel.artists.filter(a=>ALL_ARTISTS.includes(a));
+sel.artists=sel.artists.filter(a=>artInfo[a]);
+if(!sel.artists.length&&!sel.chart&&!sel.songs&&!sel.audius&&!legacy.length)sel.artists=ALL_ARTISTS.slice();
 let SRC=[];
 function sources(){
   const on=new Set(sel.artists), s=[];
@@ -451,36 +230,35 @@ function sources(){
   return s;
 }
 function rebuild(){SRC=sources();
-  const n=sel.artists.length;$("artBadge").textContent=n===library().length&&library().every(a=>sel.artists.includes(a))?"All":n;}
-
-// artist info (Deezer id + picture), cached in localStorage
-const artInfo=Object.assign(Object.create(null),store.get("artInfo",{})); let artSaveT;
-async function artistInfo(name){
-  if(Object.hasOwn(artInfo,name)&&artInfo[name].id)return artInfo[name];
-  const r=await dz("/search/artist?q="+encodeURIComponent(name)+"&limit=1");
-  const a=r.data&&r.data[0];
-  artInfo[name]=a?{id:a.id,name:a.name,pic:a.picture_medium||""}:{id:0,pic:""};
-  clearTimeout(artSaveT);artSaveT=setTimeout(()=>store.set("artInfo",artInfo),800);
-  return artInfo[name];
-}
+  const n=sel.artists.length;$("artBadge").textContent=n===ALL_ARTISTS.length?"All":n;}
 
 const catalogs=new Map(), unavailable=new Set();
 async function loadSource(s){
   const key=s.t+":"+(s.t==="song"?s.v.q:s.v);
   if(s.t==="audius")return (await audiusTracks()).filter(t=>!blocked(t.artist.name));
   if(s.t==="artist"){
-    const filter=era, name=s.v;
-    const primary=async()=>{
-      const art=await artistInfo(name);
-      if(!art.id)return [];
-      const id=art.id+":"+filter;
-      if(!catalogs.has(id))catalogs.set(id,discography(art,dz,filter?t=>fitsEra(t,filter):null));
-      s.catalog=catalogs.get(id);
-      return s.catalog.expand();
-    };
-    const results=await Promise.allSettled([primary(),audiusTracks(name)]);
+    const filter=era, name=s.v, art=artInfo[name], key=art.id+":"+filter;
+    if(!catalogs.has(key))catalogs.set(key,discography(art,dz,filter?t=>fitsEra(t,filter):null));
+    const catalog=s.catalog=catalogs.get(key);
+    if(!filter){
+      // Start immediately from the local index. Mix live releases and Audius
+      // in on subsequent draws without holding up ordinary rounds.
+      const seed=art.ids.filter(id=>!seen.has("id:"+id)&&!unavailable.has(id)&&
+        (target!=="lyrics"||!noLyrics.has(id))).map(id=>({id,indexed:true}));
+      if(seed.length){
+        s.draws=(s.draws||0)+1;
+        if(s.draws%3===0&&!catalog.loading&&catalog.pending){
+          catalog.loading=catalog.expand().then(list=>catalog.extra=list).catch(()=>{}).finally(()=>catalog.loading=null);
+        }
+        if(s.draws===2)audiusTracks(name).catch(()=>{});
+        const extra=catalog.extra||[];
+        const live=additionalTracks.get(name)||[];
+        return [...seed,...extra.filter(t=>!art.ids.includes(t.id)),...live];
+      }
+    }
+    const results=await Promise.allSettled([catalog.loading||catalog.expand(),audiusTracks(name)]);
     if(results[0].status==="rejected"&&!results[1].value?.length)throw Error("No catalog available");
-    return results.flatMap(r=>r.value||[]);
+    return [...(results[0].value||catalog.extra||[]),...(results[1].value||[])];
   }
   if(!cache[key]){
     const r=await dz(s.t==="song"?"/search?q="+encodeURIComponent(s.v.q)+"&limit=1":"/chart/0/tracks?limit=100");
@@ -509,7 +287,7 @@ if(!["classic","vocals","instrumental"].includes(mode))mode="classic";
 const complete=()=>goal>0&&log.length>=goal;
 function showProgress(){
   $("length").value=goal;syncSettings();
-  $("position").textContent=complete()?"Challenge complete":log.length+" / "+(goal||"∞");
+  $("position").textContent=complete()?"Run complete":"Round "+(log.length+(done?0:1))+" / "+(goal||"∞");
   $("dots").replaceChildren();
   if(goal>10){
     const bar=document.createElement("progress");
@@ -616,16 +394,16 @@ $("hint").onclick=()=>{
   advance();
   setMsg(target==="lyrics"?"Artist revealed · more words unlocked":"Hint revealed · "+STEPS[stage]+"s unlocked");
 };
-function used(t){return unavailable.has(t.id)||songKeys(t).some(k=>seen.has(k));}
+function used(t){return unavailable.has(t.id)||(!t.indexed&&songKeys(t).some(k=>seen.has(k)));}
 
 async function newRound(){
   const token=++generation;
   stopClip();clearClip();done=false;stage=0;round=null;results=[];showProgress();
   document.body.classList.remove("lyricRound");
   $("clue").hidden=true;$("line").textContent="";
-  $("hint").textContent=(target==="artist"?"Song":"Artist")+" hint · 1 try";
-  $("skip").textContent=target==="lyrics"?"Show more words":"Skip for more";
-  $("guess").placeholder=target==="artist"?"Artist name…":target==="lyrics"?"Guess the song title…":"Arabic, Arabizi or English…";
+  $("hint").innerHTML=icon("bulb")+(target==="artist"?"Song":"Artist")+" hint · 1 try";
+  $("skip").innerHTML=(target==="lyrics"?"More words":"Skip")+icon("skip");
+  $("guess").placeholder=target==="artist"?"Artist name…":target==="lyrics"?"Guess the song title…":"Enter the song title…";
   $("guess").setAttribute("aria-label",target==="artist"?"Artist name":"Song title");
   $("hint").disabled=true;$("next").textContent="Next song →";
   $("reveal").classList.remove("show");$("next").disabled=true;$("guess").value="";$("guess").disabled=true;
@@ -644,6 +422,11 @@ async function newRound(){
   if(target==="artist")$("mystery").textContent="NAME THE ARTIST";
   if(target==="lyrics")$("mystery").textContent="NAME THE SONG";
   const queue=[...new Map(shuffled(SRC).map(s=>[s.v,s])).values()].filter(s=>!s.exhausted);
+  // The first indexed pick needs only one request, even for large libraries.
+  if(!log.length&&!era&&queue[0]?.t!=="artist"){
+    const first=queue.findIndex(s=>s.t==="artist");
+    if(first>0)queue.unshift(...queue.splice(first,1));
+  }
   if(era&&era<2010){
     const classic=new Set(["Amr Diab","Fairuz","Sherine","Elissa","Nancy Ajram","Tamer Hosny","Mohamed Mounir","Michael Jackson","Madonna","Queen","Whitney Houston","Mariah Carey","Céline Dion","Eminem","Shakira","Britney Spears","George Michael","Radiohead","Metallica","Nirvana","Oasis","Green Day","U2","Phil Collins","Elton John","Bon Jovi","Coldplay","Beyoncé","Adele","Linkin Park","Rihanna"]);
     // Keep the random first pick. If it has no older releases, try a likely match next.
@@ -662,9 +445,12 @@ async function newRound(){
       if(s.catalog?.pending||choices.length>4)queue.push(s);
       else if(!choices.length)s.exhausted=true;
       for(const t of choices.slice(0,4)){
-        const full=t.provider==="Audius"?t:await dz("/track/"+t.id);
+        let full;
+        try{full=t.provider==="Audius"?t:await dz("/track/"+t.id);}
+        catch{if(token!==generation)return;errors=true;continue;}
         if(token!==generation)return;
-        if(used(full))continue;
+        if(used(full)){if(t.indexed)seen.add("id:"+t.id);continue;}
+        if(t.indexed&&full.artist?.id!==artInfo[s.v].id){unavailable.add(t.id);continue;}
         if(!full.preview||full.readable===false){unavailable.add(t.id);continue;}
         if(!fitsEra(full,era)){t.release_date=full.release_date||full.album?.release_date||"unknown";continue;}
         let puzzle;
@@ -687,18 +473,18 @@ async function newRound(){
         }
         if(token!==generation)return;
         const arabic=GROUPS.Arabic.includes(s.v)||/[\u0621-\u064a]/.test(full.artist.name)||GROUPS.Arabic.some(a=>a.toLowerCase()===full.artist.name.toLowerCase()||artInfo[a]?.id===full.artist.id);
-        round={track:full,puzzle,arabic,extra:t._extra||[],keys:[...songKeys(t),...songKeys(full)]};
+        round={track:full,puzzle,arabic,extra:t._extra||[],keys:[...new Set([...(t.indexed?[]:songKeys(t)),...songKeys(full)])],sourceArtist:s.t==="artist"?s.v:null};
         audio.preload=full.provider==="Audius"?"metadata":"auto";
         audio.src=clip;audio.load();
         if(puzzle){
           $("clue").hidden=false;document.body.classList.add("lyricRound");
           $("line").textContent=lyricLine(puzzle,0);
         }
-        if(cover(full))new Image().src=cover(full);
+
         $("disc").classList.remove("loading");
         for(const id of ["hint","guess","go","skip"])$(id).disabled=false;
-        setMsg(puzzle?"Guess the song title from this line.":target==="artist"?"Press play and name the artist!":"Press play and guess!");updatePlay();
-        if(!document.querySelector("dialog[open]")&&matchMedia("(pointer:fine)").matches)$("guess").focus();
+        setMsg(puzzle?"Guess the song title from this line.":target==="artist"?"Press play and name the artist.":"Press play to hear your first clue.");updatePlay();
+        if(log.length&&!document.querySelector("dialog[open]")&&matchMedia("(pointer:fine)").matches)$("guess").focus({preventScroll:true});
         return;
       }
     }catch(e){errors=true;if(token!==generation)return;}
@@ -720,12 +506,14 @@ function drawBars(res=[]){
     return `<div class="${c}"><span class="fill"></span><span class="lbl">${target==="lyrics"&&!done?5-i+" pt":s+"s"}</span></div>`;}).join("");
   $("tinfo").textContent=done?"Full preview":STEPS[Math.min(stage,4)]+"s unlocked";
 }
+let lastSecond=-1;
 function updateProgress(t){
-  document.querySelectorAll("#bars .fill").forEach((f,i)=>{
+  const fills=$("bars").getElementsByClassName("fill");
+  Array.prototype.forEach.call(fills,(f,i)=>{
     const prev=i?STEPS[i-1]:0, fr=Math.max(0,Math.min(1,(t-prev)/(STEPS[i]-prev)));
-    f.style.width=(fr*100)+"%";
+    const width=(fr*100)+"%";if(f.style.width!==width)f.style.width=width;
   });
-  $("tcur").textContent=fmt(t);
+  if(Math.floor(t)!==lastSecond){lastSecond=Math.floor(t);$("tcur").textContent=fmt(t);}
 }
 const isPlaying=()=>document.body.classList.contains("playing");
 function setPlaying(on){document.body.classList.toggle("playing",on);updatePlay();}
@@ -774,7 +562,7 @@ function hist(type,text){
   li.append(i,t,g);$("history").appendChild(li);
 }
 function advance(){
-  results[stage]="bad";stage++;if(stage>=4)$("hint").disabled=true;
+  results[stage]="bad";stage++;if(stage>=4){$("hint").disabled=true;$("skip").textContent="Give up";}
   if(stage>=STEPS.length){finish(false);return;}
   if(round.puzzle)$("line").textContent=lyricLine(round.puzzle,stage);
   drawBars(results);updatePlay();
@@ -816,7 +604,7 @@ function submit(){
     const alias=m[1]||m[2];
     if(/[\u0621-\u064a]/.test(alias))answers.push(alias);
   }
-  if(isMatch(val,target==="artist"?artistAnswers(t,ALIASES):answers,round.arabic)){hist("ok",val);finish(true);}
+  if(isMatch(val,target==="artist"?[...artistAnswers(t,ALIASES),...(round.sourceArtist&&artInfo[round.sourceArtist]?.id===t.artist.id?[round.sourceArtist]:[])]:answers,round.arabic)){hist("ok",val);finish(true);}
   else{
     hist("bad",val);sfx("bad");shake();
     setMsg(target==="lyrics"?"Not quite… more words revealed":stage<STEPS.length-1?`Not quite… ${STEPS[stage+1]}s clip unlocked`:"Not quite…","bad");
@@ -859,7 +647,7 @@ function sfx(kind){
     });
   }catch(e){}
 }
-function renderSfx(){$("sfx").textContent=sfxOn?"🔔":"🔕";}
+function renderSfx(){$("sfx").innerHTML=icon(sfxOn?"bell":"mute");$("sfx").setAttribute("aria-pressed",sfxOn);}
 $("sfx").onclick=()=>{sfxOn=!sfxOn;store.set("sfx",sfxOn);renderSfx();};
 $("vol").oninput=e=>{audio.volume=+e.target.value;store.set("vol",audio.volume);};
 
@@ -886,128 +674,21 @@ function drawConf(){
 // help dialog
 $("helpBtn").onclick=()=>$("help").showModal();
 $("helpClose").onclick=()=>$("help").close();
-if(!store.get("seenHelp",false)){store.set("seenHelp",true);$("help").showModal();}
 
-// ---------- artist picker ----------
-let draft, tab="All";
-const TABS=["All","Selected",...Object.keys(GROUPS)];
-const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-// pictures load lazily as cards scroll into view
-const pictureQueue=[];
-let loadingPics=0;
-async function loadPictures(){
-  while(loadingPics<3&&pictureQueue.length){
-    const el=pictureQueue.shift();
-    if(!el.isConnected||!$("picker").open)continue;
-    loadingPics++;
-    artistInfo(el.dataset.n).then(i=>{
-      if(i.pic){el.style.backgroundImage='url("'+i.pic+'")';el.textContent="";}
-    }).catch(()=>{}).finally(()=>{loadingPics--;loadPictures();});
-  }
-}
-const picIO=new IntersectionObserver(es=>es.forEach(e=>{
-  if(!e.isIntersecting)return;picIO.unobserve(e.target);
-  pictureQueue.push(e.target);loadPictures();
-}),{rootMargin:"120px"});
 
-function openPicker(){
-  stopClip();
-  tab="All";draft={audius:sel.audius,artists:new Set(sel.artists),songs:sel.songs,chart:sel.chart};
-  $("optAudius").checked=draft.audius;$("optSongs").checked=draft.songs;$("optChart").checked=draft.chart;$("pkSearch").value="";
-  renderTabs();$("picker").showModal();renderGrid();
-}
-function renderTabs(){$("tabs").innerHTML=TABS.map(t=>`<button class="tab${t===tab?" on":""}" data-t="${esc(t)}">${esc(t)}${GROUPS[t]?" · "+GROUPS[t].length:""}</button>`).join("");}
-function visible(){
-  const q=norm($("pkSearch").value);
-  const groups=tab==="All"?Object.entries(GROUPS).filter(([g])=>g!=="Results"):tab==="Selected"?[["Selected",ALL_ARTISTS.filter(a=>draft.artists.has(a))]]:[[tab,GROUPS[tab]]];
-  return groups.map(([g,l])=>[g,l.filter(a=>!q||norm(a).includes(q)||(ALIASES[a]||[]).some(x=>norm(x).includes(q)))]).filter(([,l])=>l.length);
-}
-function card(a){
-  const i=artInfo[a], on=draft.artists.has(a), pic=i&&i.pic;
-  return `<div class="ac${on?" on":""}" data-a="${esc(a)}" role="checkbox" aria-checked="${on}" tabindex="0">
-    <span class="ck">✓</span><div class="pic" data-n="${esc(a)}"${pic?` style="background-image:url('${esc(pic)}')"`:""}>${pic?"":esc(a.trim()[0]||"?")}</div>
-    <div class="nm" dir="auto">${esc(a)}</div></div>`;
-}
-function renderGrid(){
-  picIO.disconnect();
-  const v=visible();
-  $("pkGrid").innerHTML=v.length?v.map(([g,l])=>`<h3><span>${esc(g)} · ${l.length}</span><button class="sec" data-g="${esc(g)}">Toggle group</button></h3>`+l.map(card).join("")).join("")
-    :`<div class="empty">No artists match your search.</div>`;
-  $("pkGrid").querySelectorAll(".pic").forEach(p=>{if(!p.style.backgroundImage)picIO.observe(p);});
-  updateCount();
-}
-function updateCount(){
-  $("pkCount").textContent=`${draft.artists.size} selected`;
-  const ok=draft.audius||draft.artists.size||draft.songs||draft.chart;
-  $("pkHint").textContent=ok?"Saved on this device.":"Pick at least one artist or source.";
-  $("pkSave").disabled=!ok;
-}
-function toggleCard(c){
-  const a=c.dataset.a;draft.artists.has(a)?draft.artists.delete(a):draft.artists.add(a);
-  const on=draft.artists.has(a);c.classList.toggle("on",on);c.setAttribute("aria-checked",on);updateCount();
-}
-$("pkGrid").addEventListener("click",e=>{
-  const gb=e.target.closest("button[data-g]");
-  if(gb){const l=visible().find(([g])=>g===gb.dataset.g)[1];const all=l.every(a=>draft.artists.has(a));
-    l.forEach(a=>all?draft.artists.delete(a):draft.artists.add(a));renderGrid();return;}
-  const c=e.target.closest(".ac");if(c)toggleCard(c);
-});
-$("pkGrid").addEventListener("keydown",e=>{const c=e.target.closest(".ac");if(c&&(e.key===" "||e.key==="Enter")){e.preventDefault();toggleCard(c);}});
-$("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;tab=b.dataset.t;renderTabs();renderGrid();};
-$("pkSearch").oninput=renderGrid;
-$("pkAll").onclick=()=>{visible().forEach(([,l])=>l.forEach(a=>draft.artists.add(a)));renderGrid();};
-$("pkNone").onclick=()=>{visible().forEach(([,l])=>l.forEach(a=>draft.artists.delete(a)));renderGrid();};
-$("optAudius").onchange=e=>{draft.audius=e.target.checked;updateCount();};
-$("optSongs").onchange=e=>{draft.songs=e.target.checked;updateCount();};
-$("optChart").onchange=e=>{draft.chart=e.target.checked;updateCount();};
-$("pkCancel").onclick=()=>$("picker").close();
-$("pkSave").onclick=()=>{
-  sel={audius:draft.audius,artists:ALL_ARTISTS.filter(a=>draft.artists.has(a)),songs:draft.songs,chart:draft.chart};
-  const builtIn=new Set(Object.entries(GROUPS).filter(([k])=>!["Results","Added"].includes(k)).flatMap(([,v])=>v));
-  for(const a of sel.artists)if(!builtIn.has(a)&&!custom.includes(a))custom.push(a);
-  if(custom.length){
-    GROUPS.Added=custom;
-    if(!TABS.includes("Added"))TABS.push("Added");
-    store.set("custom",custom);
-  }
-  store.set("optAudius",sel.audius);store.set("artists",sel.artists);store.set("optSongs",sel.songs);store.set("optChart",sel.chart);
-  $("picker").close();rebuild();results=[];newRound();
-};
-$("artistsBtn").onclick=openPicker;
-$("remote").onclick=async()=>{
-  const q=$("pkSearch").value.trim();
-  if(!q){$("pkSearch").focus();$("pkHint").textContent="Type a name first.";return;}
-  $("remote").disabled=true;
-  try{
-    const r=await dz("/search/artist?q="+encodeURIComponent(q)+"&limit=12");
-    if(!$("picker").open||q!==$("pkSearch").value.trim())return;
-    const names=[];
-    for(const a of r.data){
-      if(!a.name||names.includes(a.name)||Object.hasOwn(Object.prototype,a.name))continue;
-      names.push(a.name);
-      if(!ALL_ARTISTS.includes(a.name)){
-        ALL_ARTISTS.push(a.name);
-      }
-      artInfo[a.name]={id:a.id,name:a.name,pic:a.picture_medium||""};
-    }
-    if(!names.length){$("pkHint").textContent="No artists found.";return;}
-
-    GROUPS.Results=names;
-    if(!TABS.includes("Results"))TABS.unshift("Results");
-    store.set("artInfo",artInfo);
-    tab="Results";$("pkSearch").value="";renderTabs();renderGrid();$("pkGrid").scrollTop=0;
-  }catch{$("pkHint").textContent="Search unavailable. Try again.";}
-  finally{$("remote").disabled=false;}
-};
-
-for(let i=0;i<76;i++){
+$("rings").setAttribute("opacity","1");
+for(let i=0;i<98;i++){
   const bar=document.createElement("i");
-  bar.style.height=(7+Math.random()*64)+"px";
-  bar.style.animationDelay=-Math.random()*2+"s";
+  const height=(Math.sin(i*.33)**2*70+Math.sin(i*1.732)**2*45+14)*(.4+.6*Math.abs(Math.sin(i*2.27)));
+  bar.style.height=height+"px";bar.style.animationDelay=-i*.17+"s";
   $("signal").append(bar);
 }
+</script>
+<script src="picker.js"></script>
+<script>
 renderSfx();renderStats();rebuild();
 newRound();
+if(legacy.length)restoreLegacy().then(()=>{if(!round&&$("next").disabled===false&&sel.artists.length)newRound();});
 </script>
 </body>
 </html>

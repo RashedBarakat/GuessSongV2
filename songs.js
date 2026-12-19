@@ -1,8 +1,4 @@
-// EDIT ME. Add artists / songs / blocklist entries here.
-// Players pick which artists to play from the 🎤 Artists panel in the game (saved in their browser).
-
-// Each group becomes a tab in the Artists panel. Names should match the artist's name on Deezer.
-// Every selected artist: the site pulls their top tracks, release tracklists and search results (features included when Deezer lists them).
+// Keep the roster in sync with folders.js and library.js. Run node --test catalog.test.cjs after changes.
 window.ARTIST_GROUPS = {
   "English": [
     "Bruno Mars",
@@ -334,7 +330,7 @@ window.ARTIST_GROUPS = {
     "Moein Sherif",
     "Ayman Zbib",
     "Rida",
-    "Adham Nabulsi",
+    "Amr Mostafa",
     "Zeyne",
     "BigSam",
     "Shabjdeed",
@@ -495,6 +491,26 @@ window.ARTIST_GROUPS = {
     "Diamond Platnumz",
     "Amaarae",
     "Mr Eazi"
+  ],
+  "French": [
+    "Stromae",
+    "Angèle",
+    "Aya Nakamura",
+    "Indila",
+    "Zaz",
+    "Édith Piaf",
+    "Charles Aznavour",
+    "Cœur de Pirate",
+    "Christine and the Queens",
+    "Clara Luciani",
+    "Louane",
+    "Vitaa",
+    "Slimane",
+    "Kendji Girac",
+    "Orelsan",
+    "Damso",
+    "Ninho",
+    "Jul"
   ]
 };
 
