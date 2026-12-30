@@ -46,6 +46,14 @@ if (partyHost) {
     }
   }
   new MutationObserver(updateControls).observe($("msg"), { childList: true });
+  function lyricSteps(puzzle) {
+    return (puzzle.lines || [puzzle]).flatMap(({ words, hints }) => {
+      const allowed = new Set(hints);
+      return words.flatMap((word, i) =>
+        allowed.has(i) ? [{ word, line: words, index: i }] : [],
+      );
+    });
+  }
   function begin() {
     if (!pending || !round || started) return;
     started = true;
@@ -82,6 +90,7 @@ if (partyHost) {
         .map((t) => t.artist.name)
         .join(" + ")
         .slice(0, 180),
+      words: target === "lyrics" ? lyricSteps(round.puzzle).length : undefined,
       answers,
       arabic,
     });
@@ -91,15 +100,64 @@ if (partyHost) {
   });
   show.onclick = begin;
   let revealTimer;
-  function renderClue(container) {
+  function scrollLyrics(container, current, startTime) {
+    const steps = lyricSteps(current.puzzle);
+    container.className = "textPuzzle";
+    container.setAttribute("aria-live", "polite");
+    let previous,
+      shown = 0;
+    function reveal() {
+      if (!pending || round !== current || !container.isConnected) return;
+      const elapsed = Math.max(0, Date.now() - startTime);
+      const count = Math.min(steps.length, 1 + Math.floor(elapsed / 15000));
+      while (shown < count) {
+        const { word, line, index } = steps[shown++];
+        if (previous !== line) {
+          const row = document.createElement("div");
+          row.dir = "auto";
+          line.forEach(() => {
+            const slot = document.createElement("span");
+            slot.textContent = "____";
+            row.append(slot, " ");
+          });
+          container.append(row);
+          previous = line;
+        }
+        container.querySelector(".latest")?.classList.remove("latest");
+        const slot = container.lastElementChild.children[index];
+        slot.textContent = word;
+        slot.className = "latest";
+      }
+      const slot = container.querySelector(".latest");
+      if (slot) {
+        const pos = slot.getBoundingClientRect(),
+          box = container.getBoundingClientRect();
+        container.scrollTo({
+          top:
+            container.scrollTop +
+            pos.top -
+            box.top -
+            (box.height - pos.height) / 2,
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+        });
+      }
+      if (shown < steps.length)
+        revealTimer = setTimeout(
+          reveal,
+          Math.max(20, startTime + shown * 15000 - Date.now()),
+        );
+    }
+    reveal();
+  }
+  function renderClue(container, startTime = Date.now()) {
     if (!visual() || !round) return;
     const current = round;
+    if (target === "lyrics") return scrollLyrics(container, current, startTime);
     if (target === "cover") {
       container.className = "albumPuzzle";
       container.append(current.img, ...$("coverBoard").querySelectorAll("i"));
-    } else {
-      container.className = "textPuzzle";
-      container.dir = "auto";
     }
     let step = 0;
     function reveal() {
@@ -112,7 +170,7 @@ if (partyHost) {
             (el, i) =>
               (el.style.opacity = current.tiles[i] < visible ? "0" : "1"),
           );
-      } else container.textContent = lyricLine(current.puzzle, step);
+      }
       if (++step < 5) revealTimer = setTimeout(reveal, pending.seconds * 200);
     }
     reveal();

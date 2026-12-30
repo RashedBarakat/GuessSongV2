@@ -60,7 +60,12 @@ function lyricPuzzle(text,title){
     if(hints.length>=5)candidates.push({words,hints:shuffled(hints)});
   }
   const richer=candidates.filter(c=>c.hints.length>=7);
-  return shuffled(richer.length?richer:candidates)[0];
+  const pick=shuffled(richer.length?richer:candidates)[0];
+  if(!pick)return;
+  // Solo still gets its random clue. Party play can advance through the
+  // existing eligible lines in order, without making more provider requests.
+  if(typeof partyHost!=="undefined"&&partyHost)return {...pick,lines:candidates};
+  return pick;
 }
 function lyricLine(puzzle,stage){
   const {words,hints}=puzzle;

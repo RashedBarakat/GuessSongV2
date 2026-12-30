@@ -17,7 +17,7 @@
       "Double Trouble",
       "Either song title",
       "Name both songs",
-      "Submit one title at a time. Teammates can solve one each.",
+      "Submit one title at a time. Each miss costs you 3 seconds. Keep guessing until both are found.",
     ],
     artist: [
       "Guess the Artist",
@@ -29,7 +29,7 @@
       "Lyrics",
       "Song title",
       "Name the song",
-      "Watch the clue on the host screen as more words appear.",
+      "Watch the host screen. One word appears every 15 seconds until everyone solves it.",
     ],
     instrumental: [
       "Instrumental",

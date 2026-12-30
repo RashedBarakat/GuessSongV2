@@ -1,5 +1,6 @@
 import rules from "../party-rules.js";
 import catalog from "../catalog.js";
+const untimed = (r) => r.mode === "lyrics" || r.mode === "double";
 function check(ok, msg) {
   if (!ok) throw new Error(msg);
 }
@@ -12,7 +13,8 @@ export function phase(r, now) {
   const over = r.board
     ? hits > 0 || r.misses === 2
     : hits === (r.teams ? 2 : r.players.length);
-  if (!over && now < r.end) return now < r.open ? "listen" : "guess";
+  if (!r.closed && !over && now < r.end)
+    return now < r.open ? "listen" : "guess";
   return r.n === r.goal ? "final" : "reveal";
 }
 function totals(r) {
@@ -27,7 +29,7 @@ function totals(r) {
 function loss(r, now) {
   return r.board &&
     r.wager != null &&
-    (r.misses || now >= r.end) &&
+    (r.misses || r.closed || now >= r.end) &&
     !r.players.some((p) => p.team === r.owner && p.round === r.n)
     ? r.wager
     : 0;
@@ -116,7 +118,9 @@ export function update(r, b, now, accepted) {
     return {
       host: key,
       mode:
-        typeof b.mode === "string" && Object.hasOwn(rules.modes, b.mode)
+        !b.board &&
+        typeof b.mode === "string" &&
+        Object.hasOwn(rules.modes, b.mode)
           ? b.mode
           : "title",
       teams: b.teams === true,
@@ -186,13 +190,14 @@ export function update(r, b, now, accepted) {
         return r;
       }
       const ms = Math.max(0, now - r.open + r.duration);
+      const longRoundPoints = Math.max(2, Math.round(1000 / (1 + ms / 120000)));
       p.round = r.n;
       p.retry = 0;
       if (r.board) p.last = r.misses ? r.value : (r.wager ?? r.value);
       else if (r.teams) {
         // Arrival order sets the team multiplier, elapsed time sets the base.
         p.at = now;
-        p.base = 1000 - Math.floor(ms / 100);
+        p.base = untimed(r) ? longRoundPoints : 1000 - Math.floor(ms / 100);
         const other = r.players.find((x) => x !== p && x.round === r.n);
         p.last = p.base;
         if (other) {
@@ -203,7 +208,7 @@ export function update(r, b, now, accepted) {
             other.last = half;
           }
         }
-      } else p.last = 1000 - Math.floor(ms / 50);
+      } else p.last = untimed(r) ? longRoundPoints : 1000 - Math.floor(ms / 50);
       p.points += p.last;
       p.time += ms;
       p.best = Math.min(p.best ?? Infinity, ms);
@@ -213,6 +218,16 @@ export function update(r, b, now, accepted) {
       r.turn = 3 - r.owner;
       if (r.misses === 1) r.end = Math.max(r.end, now + 15000);
     } else p.retry = now + 3000;
+  } else if (action === "closeClue") {
+    check(
+      key === r.host &&
+        untimed(r) &&
+        b.n === r.n &&
+        r.n > 0 &&
+        ["listen", "guess"].includes(state),
+      "Only the host can end an active clue",
+    );
+    r.closed = true;
   } else if (action === "start" || action === "finish") {
     check(key === r.host, "Host only");
     check(
@@ -271,7 +286,12 @@ export function update(r, b, now, accepted) {
           : 30000;
       for (const player of r.players) player.retry = 0;
       r.open = now + r.duration;
-      r.end = r.open + 15000;
+      r.closed = false;
+      r.words =
+        r.mode === "lyrics" && Number.isInteger(b.words)
+          ? Math.max(1, b.words)
+          : 0;
+      r.end = untimed(r) ? r.expires : r.open + 15000;
     }
   } else {
     check(action === "poll" && (key === r.host || p), "Join this room first");
@@ -316,6 +336,7 @@ export function view(r, key, now) {
     ...(r.teams ? { totals: scores, solved: solved.map((p) => p.team) } : {}),
     n: r.n,
     goal: r.goal,
+    words: r.words,
     open: r.open,
     end: r.end,
     me: me?.name,

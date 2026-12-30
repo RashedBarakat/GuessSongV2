@@ -510,3 +510,26 @@ main:has(.albumPuzzle, .textPuzzle) {
     margin: 10px auto;
   }
 }
+.textPuzzle {
+  max-height: 32dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  line-height: 1.75;
+}
+.textPuzzle .latest {
+  color: var(--lime);
+  background: #b6ff7814;
+  border-radius: 8px;
+  box-shadow: 0 0 0 4px #b6ff7814;
+}
+.textPuzzle div + div {
+  margin-top: 0.45em;
+}
+#screen:has(.textPuzzle) p {
+  margin: 8px auto;
+}
+#closeClue {
+  padding: 10px 14px;
+  min-height: 40px;
+}

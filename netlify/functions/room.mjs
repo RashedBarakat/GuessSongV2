@@ -43,7 +43,8 @@ export default async (req) => {
   const store = getStore({ name: "couch-v1", consistency: "strong" });
   const old = await store.getWithMetadata(b.room, { type: "json" });
   const current = old?.data;
-  if (current && b.action !== "create") await loadRound(store, b.room, current);
+  if (current && !current.closed && b.action !== "create")
+    await loadRound(store, b.room, current);
   let next;
   try {
     next = update(current, b, now);

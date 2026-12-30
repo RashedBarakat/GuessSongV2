@@ -6,9 +6,8 @@ const host =
   parent !== window && location.search.includes("embedded")
     ? parent.scoring
     : null;
-const { modes, match } = partyRules;
-const selectedMode = () => $("gameMode").value || "title";
-const artistMode = () => ["artist", "vocals-artist"].includes(selectedMode());
+const { modes } = partyRules;
+const selectedMode = () => (board ? "title" : $("gameMode").value || "title");
 const isVisual = (id) => ["cover", "lyrics"].includes(id);
 function setupModes() {
   $("modePicker").hidden = false;
@@ -16,17 +15,13 @@ function setupModes() {
     $("gameMode").add(new Option(label, id));
   $("gameMode").onchange = () => {
     const id = selectedMode();
+    $("rules").hidden =
+      !$("race").checked || id === "double" || (!board && id === "lyrics");
     $("gameHint").textContent =
       modes[id][3] +
       (id === "instrumental" || id.startsWith("vocals")
         ? " First use downloads about 95 MB on the host device."
         : "");
-    if (board) {
-      $("boardOptions").querySelector("strong").textContent = artistMode()
-        ? "Genre board · Artist names hidden"
-        : "Mixed board · Artists & genres";
-      refreshMenu();
-    }
   };
   $("gameMode").onchange();
 }
@@ -46,9 +41,7 @@ function menuGroups() {
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label).push(name);
   }
-  const entries = artistMode()
-    ? [...groups]
-    : names.map((a) => [a, [a]]).concat([...groups]);
+  const entries = names.map((a) => [a, [a]]).concat([...groups]);
   return entries.map(([label, artists]) => [
     label,
     Array(
@@ -60,7 +53,6 @@ function menuGroups() {
   ]);
 }
 function mixedColumns(groups, n) {
-  if (artistMode()) return shuffled(groups).slice(0, 6);
   const artist = shuffled(groups.slice(0, n)),
     genre = shuffled(groups.slice(n));
   const picks = [];
@@ -402,18 +394,6 @@ function setupBoard() {
       '</h1><div class="card"><button class="alt" id="play">▶ Play ' +
       sec +
       ' seconds</button><form><input id="guess" dir="auto" aria-label="Title" placeholder="Song title" maxlength="180" required autocomplete="off"><button>Lock in</button></form><button class="plain" id="pass">Pass</button></div>';
-    const preset = selectedMode();
-    let first = 0;
-    $("guess").placeholder = modes[preset][1];
-    $("guess").setAttribute("aria-label", modes[preset][1]);
-    const prompt = document.createElement("p");
-    prompt.textContent = modes[preset][2];
-    $("guess").before(prompt);
-    if (isVisual(preset)) {
-      const area = document.createElement("div");
-      screen.querySelector(".card").before(area);
-      host.renderClue(area);
-    }
     const listen = () => {
       error("");
       play(sec).catch(() => error("Cannot play this file. Try again or pass."));
@@ -426,12 +406,10 @@ function setupBoard() {
       if (!win && !stealing) {
         scores[turn] -= tile.wager ?? 0;
         stealing = true;
-        first = 0;
-        prompt.textContent = modes[preset][2];
         $("guess").value = "";
         screen.querySelector(".eyebrow").textContent =
           "Team " + (2 - turn) + " · Steal for " + points + " pts";
-        screen.querySelector("h1").textContent = "Steal the points";
+        screen.querySelector("h1").textContent = "Steal the song";
         $("pass").textContent = "Skip steal";
         screen.querySelector("form button").textContent = "Steal";
         $("guess").focus();
@@ -470,22 +448,7 @@ function setupBoard() {
     $("pass").onclick = () => resolve(false);
     screen.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
-      const hit = match(
-        $("guess").value,
-        song.answers || [[song.title]],
-        song.arabic,
-        isMatch,
-      );
-      if (preset === "double" && hit && (!first || first === hit)) {
-        prompt.textContent = first
-          ? "Already found · name the other song"
-          : "One down · name the other song";
-        first = hit;
-        $("guess").value = "";
-        $("guess").focus();
-        return;
-      }
-      resolve(!!hit);
+      resolve(isMatch($("guess").value, [song.title], song.arabic));
     };
   }
   draw();
@@ -612,6 +575,7 @@ function podium(s) {
 function render(s) {
   const preset = s.mode || "title";
   const [modeName, answerLabel, task, description] = modes[preset];
+  const untimed = preset === "lyrics" || preset === "double";
   const prev = snapshot;
   snapshot = s;
   $("setup").hidden = true;
@@ -631,11 +595,13 @@ function render(s) {
       (guest ? "You’re in!" : "Scan to join") +
       "</h1><p>" +
       (guest
-        ? s.board
-          ? "Your team gets one answer. A miss gives the other team a steal."
-          : s.teams
-            ? "Listen to the TV. Keep guessing until your team scores. Misses cost 3 seconds."
-            : "Guess during the music and for 15 seconds after. Misses cost 3 seconds."
+        ? untimed
+          ? description
+          : s.board
+            ? "Your team gets one answer. A miss gives the other team a steal."
+            : s.teams
+              ? "Listen to the TV. Keep guessing until your team scores. Misses cost 3 seconds."
+              : "Guess during the music and for 15 seconds after. Misses cost 3 seconds."
         : "Use your phone camera. One name per player.") +
       "</p>" +
       '<div class="chips">' +
@@ -753,9 +719,18 @@ function render(s) {
     } else if (isVisual(preset)) {
       const area = document.createElement("div");
       $("ring").before(area);
-      host.renderClue(area);
+      host.renderClue(area, s.open - s.duration - offset);
       screen.querySelector("p").textContent =
-        task + " · 15 extra seconds to answer";
+        preset === "lyrics"
+          ? description
+          : task + " · 15 extra seconds to answer";
+    }
+    if (untimed && !guest) {
+      const end = document.createElement("button");
+      end.id = "closeClue";
+      end.className = "plain";
+
+      screen.append(end);
     }
     if (s.board && s.wager != null) {
       const label = document.createElement("div");
@@ -771,7 +746,14 @@ function render(s) {
       };
   }
   $("liveTeams").innerHTML = teamBar(s);
-
+  if (!guest && untimed) {
+    const end = $("closeClue");
+    end.textContent = "End this round";
+    end.onclick = () => {
+      if (confirm("Reveal the answer and end this round?"))
+        request("closeClue", { n: s.n });
+    };
+  }
   function tick() {
     const now = Date.now() + offset,
       listen = now < s.open,
@@ -783,6 +765,29 @@ function render(s) {
       "--arc",
       left / (listen ? s.duration / 100 : 150) + "%",
     );
+    if (preset === "lyrics") {
+      const elapsed = Math.max(0, now - s.open + s.duration);
+      const remaining = 15000 - (elapsed % 15000);
+      const exhausted = 1 + Math.floor(elapsed / 15000) >= s.words;
+      $("clock").textContent = exhausted ? "∞" : Math.ceil(remaining / 1000);
+      $("ring").classList.toggle("go", !exhausted);
+      $("ring").style.setProperty(
+        "--arc",
+        exhausted ? "100%" : remaining / 150 + "%",
+      );
+      screen.querySelector("p").textContent = exhausted
+        ? "All clues shown · Guesses are still open"
+        : "Next word in " +
+          Math.ceil(remaining / 1000) +
+          "s · Watch the host screen";
+    }
+    if (preset === "double") {
+      if (!listen) {
+        $("clock").textContent = "∞";
+        $("ring").style.setProperty("--arc", "100%");
+      }
+      screen.querySelector("p").textContent = description;
+    }
     const cooldown = Math.ceil((s.retry - now) / 1000);
     const waiting = s.board && guest && s.turn !== s.team;
     $("status").textContent = s.correct
@@ -795,7 +800,7 @@ function render(s) {
             ? (s.steal ? "Steal · " : "") + "Team " + s.turn + " to answer"
             : cooldown > 0
               ? "Miss · retry in " + cooldown + "s"
-              : listen
+              : listen || untimed
                 ? task
                 : "Last chance!";
     if (guest) {
@@ -936,6 +941,7 @@ async function init() {
   }
   $("count").hidden = false;
   document.querySelector(".upload").hidden = !!host;
+  if (board) $("modePicker").remove();
   $("setup").hidden = false;
   $("kicker").textContent = board
     ? "Two teams · One board"
@@ -967,7 +973,10 @@ async function init() {
     await createRoom(goal);
   };
   $("race").onchange = () => {
-    $("rules").hidden = !$("race").checked;
+    $("rules").hidden =
+      !$("race").checked ||
+      selectedMode() === "double" ||
+      (!board && selectedMode() === "lyrics");
     if (!board)
       $("kicker").textContent = $("race").checked
         ? "Team race · Up to 20 players"
@@ -989,7 +998,7 @@ async function init() {
     if (!$("rounds").value) $("rounds").value = "10";
     $("count").textContent = "Reading your artist selection…";
     await script("vendor/qr.js");
-    setupModes();
+    if (!board) setupModes();
     refreshMenu();
     return;
   }

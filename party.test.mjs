@@ -181,3 +181,79 @@ test("Double Trouble shares partial credit within teams and replays only match s
   }
   assert.equal(view(r, key(0), 110).state, "final");
 });
+function longRound(mode, board = false) {
+  const r = update(
+    null,
+    { action: "create", key: key(0), goal: 2, mode, teams: true, board },
+    0,
+  );
+  for (let i = 1; i <= 4; i++)
+    update(
+      r,
+      { action: "join", key: key(i), team: i <= 2 ? 1 : 2, name: "P" + i },
+      1,
+    );
+  start(r, 10, {
+    words: 8,
+    answers:
+      mode === "double" ? [["First Track"], ["Second Track"]] : [["Starfish"]],
+  });
+  return r;
+}
+test("lyrics stay open after 45s until both teams solve or host closes", () => {
+  const r = longRound("lyrics");
+  assert.equal(view(r, key(0), 70000).state, "guess");
+  guess(r, 1, 72000);
+  guess(r, 3, 240000);
+  assert.equal(view(r, key(0), 240001).state, "reveal");
+  assert(view(r, key(0), 240001).totals.every((x) => x > 0));
+  start(r, 250000, { words: 6 });
+  const finish = { action: "closeClue", n: 2 };
+  assert.throws(() => update(r, { ...finish, key: key(2) }, 260000));
+  update(r, { ...finish, key: key(0) }, 260000);
+  assert.equal(view(r, key(0), 260001).state, "final");
+});
+test("double misses throttle one phone, preserve the first title and allow teammates to finish", () => {
+  const r = longRound("double");
+  guess(r, 1, 100, "First Track");
+  guess(r, 1, 101, "bad");
+  assert.throws(() => guess(r, 1, 3100, "Second Track"), /three seconds/);
+  assert(view(r, key(2), 200).partial);
+  assert.equal(view(r, key(2), 200).retry, 0);
+  assert.equal(view(r, key(1), 3101).locked, false);
+  guess(r, 2, 3101, "bad");
+  guess(r, 1, 3102, "Second Track");
+  assert(view(r, key(2), 3103).locked);
+  guess(r, 3, 90000, "First Track");
+  guess(r, 4, 93000, "Second Track");
+  assert.equal(view(r, key(0), 94000).state, "reveal");
+});
+test("Team Board always uses song titles and one miss hands over the steal", () => {
+  for (const mode of [
+    "cover",
+    "double",
+    "artist",
+    "vocals-artist",
+    "lyrics",
+    "instrumental",
+    "vocals",
+  ]) {
+    const r = update(
+      null,
+      {
+        action: "create",
+        key: key(0),
+        mode,
+        teams: true,
+        board: true,
+        goal: 1,
+      },
+      0,
+    );
+    assert.equal(r.mode, "title");
+  }
+  const r = longRound("lyrics", true);
+  guess(r, 1, 300, "wrong");
+  assert.equal(r.turn, 2);
+  assert.equal(r.end, 45010);
+});
