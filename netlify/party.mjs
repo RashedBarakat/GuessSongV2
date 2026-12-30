@@ -28,7 +28,7 @@ function badge(p, n, i) {
     return ["🎧 Playlist Prophet", "Knows every chorus at karaoke."];
   return ["🪩 Vibes Only", "Great energy. Questionable accuracy."];
 }
-export function update(r, b, now) {
+export function update(r, b, now, accepted) {
   const { action, key } = b;
   check(/^[a-f0-9-]{36}$/.test(key), "Invalid session");
   if (action === "create") {
@@ -86,12 +86,12 @@ export function update(r, b, now) {
         return null;
       check(!p.retry || now >= p.retry, "Wait three seconds");
     }
-    check(validText(b.text, 180), "Enter your guess");
+    check(accepted !== undefined || validText(b.text, 180), "Enter your guess");
     const ms = now - r.open + (r.teams ? r.duration : 0);
     p.attempts++;
     if (!r.teams) p.round = r.n;
     p.last = 0;
-    if (catalog.isMatch(b.text, [r.title], r.arabic)) {
+    if (accepted ?? catalog.isMatch(b.text, [r.title], r.arabic)) {
       p.round = r.n;
       p.last = r.teams ? r.value : 1000 - Math.floor(ms / 20);
       if (r.teams) {
