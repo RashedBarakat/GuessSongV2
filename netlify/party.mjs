@@ -1,3 +1,4 @@
+import rules from "../party-rules.js";
 import catalog from "../catalog.js";
 function check(ok, msg) {
   if (!ok) throw new Error(msg);
@@ -114,6 +115,10 @@ export function update(r, b, now, accepted) {
     );
     return {
       host: key,
+      mode:
+        typeof b.mode === "string" && Object.hasOwn(rules.modes, b.mode)
+          ? b.mode
+          : "title",
       teams: b.teams === true,
       board: b.teams === true && b.board === true,
       penalties: [0, 0],
@@ -161,8 +166,25 @@ export function update(r, b, now, accepted) {
     if (r.board) check(p.team === r.turn, "Wait for your team's turn");
     check(!p.retry || now >= p.retry, "Wait three seconds");
     check(accepted !== undefined || validText(b.text, 180), "Enter your guess");
+    const hit =
+      accepted === undefined
+        ? rules.match(
+            b.text,
+            r.answers || [[r.title]],
+            r.arabic,
+            catalog.isMatch,
+          )
+        : Number(accepted);
+    // Persist only the matching slot. Replaying events never needs a raw guess.
+    const owner = r.teams ? p.team : p.key;
+    if (r.mode === "double" && hit && r.first[owner] === hit) return null;
+    p.hit = hit;
     p.attempts++;
-    if (accepted ?? catalog.isMatch(b.text, [r.title], r.arabic)) {
+    if (hit) {
+      if (r.mode === "double" && !r.first[owner]) {
+        r.first[owner] = hit;
+        return r;
+      }
       const ms = Math.max(0, now - r.open + r.duration);
       p.round = r.n;
       p.retry = 0;
@@ -218,6 +240,21 @@ export function update(r, b, now, accepted) {
             "Invalid wager",
           );
       }
+      const groups = b.answers ?? [[b.title]];
+      check(
+        Array.isArray(groups) &&
+          groups.length === (r.mode === "double" ? 2 : 1) &&
+          groups.every(
+            (group) =>
+              Array.isArray(group) &&
+              group.length &&
+              group.length <= 24 &&
+              group.every((a) => validText(a, 180)),
+          ),
+        "Invalid answer list",
+      );
+      r.answers = groups;
+      r.first = {};
       r.n++;
       r.title = b.title;
       r.artist = b.artist;
@@ -259,6 +296,12 @@ export function view(r, key, now) {
   return {
     state,
     now,
+    mode: r.mode || "title",
+    partial: !!(
+      me &&
+      r.mode === "double" &&
+      r.first?.[r.teams ? me.team : me.key]
+    ),
     correct: !!me && me.round === r.n,
     board: r.board,
     turn: r.turn,

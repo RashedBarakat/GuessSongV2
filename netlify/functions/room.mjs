@@ -56,7 +56,7 @@ export default async (req) => {
     const event =
       b.action === "join"
         ? { key: b.key, name: p.name, team: p.team }
-        : { key: b.key, accepted: p.round === next.n };
+        : { key: b.key, accepted: p.hit };
     const encoded = Buffer.from(JSON.stringify(event)).toString("base64url");
     await store.set(b.room + "/" + next.n + "/" + now + "." + encoded, "1");
   } else {

@@ -134,3 +134,50 @@ test("a timeout loses a wager and a late miss leaves a full steal window", () =>
   guess(r, 4, 32000);
   assert.deepEqual(view(r, key(0), 33000).totals, [300, 200]);
 });
+test("room mode is public, answer aliases stay private and artist guesses lock", () => {
+  const r = game({ teams: true, goal: 2 });
+  guess(r, 1, 100);
+  guess(r, 4, 200);
+  r.mode = "artist";
+  start(r, 300, { answers: [["Performer", "Stage Name"]] });
+  const info = view(r, key(1), 350);
+  assert.equal(info.mode, "artist");
+  assert(!JSON.stringify(info).includes("Performer"));
+  guess(r, 1, 400, "Starfish");
+  assert(!view(r, key(1), 410).locked);
+  guess(r, 2, 500, "Stage Name");
+  assert(view(r, key(1), 520).locked);
+});
+test("Double Trouble shares partial credit within teams and replays only match slots", () => {
+  const r = update(
+    null,
+    { action: "create", key: key(0), goal: 1, mode: "double", teams: true },
+    0,
+  );
+  for (let i = 1; i <= 4; i++)
+    update(
+      r,
+      { action: "join", key: key(i), team: i <= 2 ? 1 : 2, name: "P" + i },
+      1,
+    );
+  start(r, 10, { answers: [["First Track"], ["Second Track"]] });
+  const replay = structuredClone(r);
+  for (const [i, now, text] of [
+    [1, 40, "First Track"],
+    [3, 60, "Second Track"],
+    [2, 80, "Second Track"],
+    [4, 100, "First Track"],
+  ]) {
+    const change = guess(r, i, now, text);
+    const hit = change.players.find((p) => p.key === key(i)).hit;
+    update(replay, { action: "guess", key: key(i), n: 1 }, now, hit);
+    assert.deepEqual(view(r, key(0), now), view(replay, key(0), now));
+    if (i === 1) {
+      assert(view(r, key(2), 50).partial);
+      assert(!view(r, key(3), 50).partial);
+      assert.equal(guess(r, 2, 51, text), null);
+      assert(!view(r, key(1), 52).locked);
+    }
+  }
+  assert.equal(view(r, key(0), 110).state, "final");
+});

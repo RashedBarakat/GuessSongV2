@@ -417,3 +417,96 @@ small {
   font-size: 14px;
   color: var(--soft);
 }
+#modePicker {
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+#modePicker label {
+  font-weight: 700;
+}
+#gameMode {
+  max-width: 65%;
+  padding: 12px;
+  font-size: 16px;
+}
+#gameHint {
+  margin: 10px 0 0;
+  text-align: left;
+}
+.albumPuzzle {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  isolation: isolate;
+  position: relative;
+  width: min(36vh, 80vw, 380px);
+  aspect-ratio: 1;
+  margin: 16px auto;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.albumPuzzle img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+}
+.albumPuzzle i {
+  background: #413faa;
+  border: 1px solid var(--line);
+  transition: opacity 0.4s;
+}
+.albumPuzzle i:nth-child(even) {
+  background: #5656cc;
+}
+.textPuzzle {
+  font-size: clamp(22px, 3.5vw, 48px);
+  line-height: 1.6;
+  margin: 20px auto;
+  padding: 18px;
+  max-width: 880px;
+  background: var(--panel);
+  border-radius: 18px;
+}
+#screen:has(.albumPuzzle, .textPuzzle) #ring {
+  width: 92px;
+  margin: 12px auto;
+  padding: 5px;
+}
+#screen:has(.albumPuzzle, .textPuzzle) #clock {
+  font-size: 32px;
+}
+#screen:has(.albumPuzzle, .textPuzzle) h2 {
+  font-size: clamp(22px, 3vw, 38px);
+}
+main:has(.albumPuzzle, .textPuzzle) {
+  margin-top: 18px;
+}
+@media (max-width: 520px) {
+  #modePicker label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    text-align: left;
+    gap: 6px;
+  }
+  #gameMode {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  main:has(#setup:not([hidden])) {
+    margin-top: 22px;
+  }
+  #setup .card {
+    gap: 12px;
+    margin-top: 14px;
+  }
+  #setup #intro {
+    margin: 10px auto;
+  }
+}
