@@ -2,17 +2,13 @@
   box-sizing: border-box;
 }
 :root {
-  color-scheme: dark;
-  --lime: #b6ff78;
-  --soft: #c1c4e4;
+  --soft: var(--mut);
   font-family: ui-rounded, "Avenir Next", system-ui, sans-serif;
-  color: #fafaff;
+  color: var(--ink);
 }
 body {
   margin: 0;
-  background:
-    radial-gradient(ellipse at top right, #382c81, transparent 53%),
-    radial-gradient(ellipse at bottom left, #153855, transparent 48%), #10112b;
+  background: var(--sky);
   min-height: 100dvh;
   padding: max(16px, env(safe-area-inset-top))
     max(16px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom))
@@ -87,8 +83,8 @@ p {
 .results,
 article,
 .teams {
-  background: #ffffff0c;
-  border: 1px solid #ffffff20;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 28px;
   padding: clamp(16px, 3vw, 36px);
 }
@@ -123,7 +119,7 @@ button,
   justify-content: center;
   align-items: center;
   background: var(--lime);
-  color: #12251e;
+  color: var(--on-lime);
   font-weight: 800;
   cursor: pointer;
   touch-action: manipulation;
@@ -138,7 +134,7 @@ button:disabled {
 }
 .alt,
 .upload {
-  background: #6463f0;
+  background: var(--violet);
   color: white;
 }
 .upload {
@@ -154,7 +150,7 @@ button:disabled {
 }
 input,
 select {
-  background: #131532;
+  background: var(--field);
   border: 1px solid #555681;
   color: white;
 }
@@ -217,7 +213,7 @@ svg {
   font-weight: bold;
 }
 #ring {
-  --accent: #b3aaff;
+  --accent: var(--lilac);
   background: conic-gradient(var(--accent) var(--arc), #ffffff14 0);
   border-radius: 50%;
   display: grid;
@@ -328,7 +324,7 @@ small {
   display: grid;
   font-size: clamp(20px, 3.6vw, 44px);
   background: linear-gradient(140deg, #4e4db3, #313496);
-  color: #ffdf77;
+  color: var(--gold);
   padding: 10px;
 }
 .column button:disabled {
@@ -407,7 +403,7 @@ small {
   background: #111232;
   padding: 14px;
   border-radius: 14px;
-  color: #ffdf77;
+  color: var(--gold);
   font-weight: 700;
 }
 #boardOptions {
@@ -415,7 +411,7 @@ small {
   gap: 14px;
 }
 #boardOptions strong {
-  color: #ffdf77;
+  color: var(--gold);
 }
 #selection {
   font-size: 14px;

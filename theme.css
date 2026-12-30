@@ -1,0 +1,17 @@
+:root {
+  color-scheme: dark;
+  --ink: #fafaff;
+  --mut: #c1c4e4;
+  --lime: #b6ff78;
+  --on-lime: #12251e;
+  --violet: #6463f0;
+  --lilac: #b3aaff;
+  --gold: #ffdf77;
+  --line: #ffffff20;
+  --panel: #ffffff0c;
+  --field: #131532;
+  --night: #10112b;
+  --sky: radial-gradient(ellipse at top right, #382c81, transparent 53%),
+         radial-gradient(ellipse at bottom left, #153855, transparent 48%),
+         var(--night);
+}
