@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <base target="_top" />
     <title>Party • Guess the Song</title>
     <meta
       name="viewport"
@@ -26,14 +27,15 @@
         <h1 id="title"></h1>
         <p id="intro"></p>
         <div class="card">
-          <label class="upload"
+          <button id="pick" hidden class="alt">Choose Artists</button>
+          <label class="upload" hidden
             >＋ Choose music files<input
               type="file"
               id="songs"
               accept="audio/*,.m4a,.mp3,.wav,.flac,.ogg"
               multiple
           /></label>
-          <p id="count">
+          <p id="count" hidden>
             Select multiple songs. Use tags or filenames like Artist -
             Title.mp3. Tracks stay on this device.
           </p>
@@ -53,8 +55,7 @@
               </select></label
             >
             <label
-              ><input type="checkbox" id="random" checked /> Random
-              categories</label
+              ><input type="checkbox" id="random" /> Random categories</label
             >
             <div id="selection" hidden></div>
             <p>

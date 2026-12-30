@@ -127,7 +127,7 @@ $("pkSave").onclick=()=>{
   store.set("custom",custom);store.set("artInfo",Object.fromEntries(custom.map(n=>[n,artInfo[n]])));
   store.set("artists",sel.artists);store.set("optAudius",sel.audius);
   store.set("optSongs",sel.songs);store.set("optChart",sel.chart);
-  $("picker").close();rebuild();newRound();
+  $("picker").close();rebuild();if(!window.scoring)newRound();
 };
 $("artistsBtn").onclick=openPicker;
 $("remote").onclick=async()=>{

@@ -368,3 +368,9 @@ body{background:radial-gradient(ellipse at 14% 0,#e6e8ff,transparent 55%),#f4f5f
 .gameBar{margin-top:6px}
 .playing #signal i:nth-child(even){animation:none}
 }
+.hosting{background:#111232;overflow:hidden;padding:0}
+#partyFrame{display:block;width:100%;height:100dvh;border:0}
+.hosting:has(#partyDock:not([hidden])) #partyFrame{height:calc(100dvh - 110px)}
+#partyDock{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 8px;color:#e8edff;background:#151637;border-top:1px solid #ffffff22;min-height:86px;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+#partyDock span{max-width:50%;font-size:16px}
+#partyDock button{background:#b6ff78;color:#12251e;padding:14px 22px;min-height:48px}

@@ -33,7 +33,7 @@
   </header>
 
   <section class="card">
-    <nav class="partyNav"><a href="party.html"><span>◉</span> Couch Play <small>QR</small></a><a href="party.html?board"><span>▦</span> Team Board</a></nav>
+    <nav class="partyNav"><a href="?party"><span>◉</span> Couch Play <small>QR</small></a><a href="?party&board"><span>▦</span> Team Board</a></nav>
     <div class="gameBar"><button id="changeMode" aria-haspopup="dialog"><i data-icon="audio"></i><span id="modeName">Classic</span><small>Change mode ⌄</small></button>
       <button id="teamToggle" aria-pressed="false" aria-label="Team mode"><i data-icon="artists"></i>Teams</button>
     </div>
@@ -120,7 +120,7 @@
 <dialog id="help">
   <h2>How to play</h2>
   <ol>
-    <li>Couch Play hosts a phone competition on your TV. Team Board lets two teams pick a category and point value. Both use music files from your device.</li>
+    <li>Couch Play hosts a phone competition on your TV. Team Board lets two teams pick a category and point value. Both follow Choose Artists. Enable Team race to play with phones.</li>
     <li>Tap <b>Teams</b> to compete on one device. Alternate after each round in any game. Both teams share the round limit. The highest score wins. Streaks count consecutive correct rounds across both teams.</li>
     <li>On iPhone, open in Safari and tap Share → Add to Home Screen. Enable Open as Web App and tap Add.</li>
     <li>Tap <b>Artists</b> to choose who you want to hear.</li>
@@ -658,7 +658,7 @@ audio.addEventListener("playing",scheduleStop);
 audio.addEventListener("pause",()=>setPlaying(false));
 audio.addEventListener("ended",()=>setPlaying(false));
 
-$("play").onclick=()=>{if(!round)return;if(isPlaying()){stopClip();return;}playClip(done?30:STEPS[stage]);};
+$("play").onclick=()=>{if(!round)return;if(isPlaying()){stopClip();return;}playClip(window.scoring?.duration()||(done?30:STEPS[stage]));};
 
 // ---------- game flow ----------
 function hist(type,text){
@@ -734,6 +734,7 @@ $("next").onclick=()=>{if(complete()){recap();return;}if(!round&&$("next").textC
 
 // ---------- keyboard shortcuts ----------
 document.addEventListener("keydown",e=>{
+  if(window.scoring)return;
   const tag=e.target.tagName;
   if($("modes").open||tag==="SELECT"||(tag==="INPUT"&&e.target.type!=="range")||$("recap").open||$("help").open||$("picker").open)return;
   if(e.code==="Space"&&tag!=="BUTTON"){e.preventDefault();$("play").click();}
@@ -801,10 +802,11 @@ for(let i=0;i<98;i++){
 }
 </script>
 <script src="picker.js"></script>
+<script src="party-host.js"></script>
 <script>
 initModes();renderSfx();renderStats();rebuild();
-newRound();
-if(legacy.length)restoreLegacy().then(()=>{if(!round&&$("next").disabled===false&&sel.artists.length)newRound();});
+if(!partyHost)newRound();
+if(!partyHost&&legacy.length)restoreLegacy().then(()=>{if(!round&&$("next").disabled===false&&sel.artists.length)newRound();});
 </script>
 </body>
 </html>
