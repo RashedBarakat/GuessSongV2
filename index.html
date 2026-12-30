@@ -33,6 +33,7 @@
   </header>
 
   <section class="card">
+    <nav class="partyNav"><a href="party.html"><span>◉</span> Couch Play <small>QR</small></a><a href="party.html?board"><span>▦</span> Team Board</a></nav>
     <div class="gameBar"><button id="changeMode" aria-haspopup="dialog"><i data-icon="audio"></i><span id="modeName">Classic</span><small>Change mode ⌄</small></button>
       <button id="teamToggle" aria-pressed="false" aria-label="Team mode"><i data-icon="artists"></i>Teams</button>
     </div>
@@ -119,6 +120,7 @@
 <dialog id="help">
   <h2>How to play</h2>
   <ol>
+    <li>Couch Play hosts a phone competition on your TV. Team Board lets two teams pick a category and point value. Both use music files from your device.</li>
     <li>Tap <b>Teams</b> to compete on one device. Alternate after each round in any game. Both teams share the round limit. The highest score wins. Streaks count consecutive correct rounds across both teams.</li>
     <li>On iPhone, open in Safari and tap Share → Add to Home Screen. Enable Open as Web App and tap Add.</li>
     <li>Tap <b>Artists</b> to choose who you want to hear.</li>
@@ -638,12 +640,21 @@ function playClip(sec){
   setPlaying(true);raf=requestAnimationFrame(tick);
 }
 function stopClip(){clearTimeout(timer);cancelAnimationFrame(raf);audio.pause();setPlaying(false);}
-function tick(){
+let lastFrame=0;
+function tick(now){
+  if(now-lastFrame<40&&audio.currentTime<limit){raf=requestAnimationFrame(tick);return;}lastFrame=now;
   const t=audio.currentTime;updateProgress(Math.min(t,limit));
   if(t>=limit){stopClip();return;}
   raf=requestAnimationFrame(tick);
 }
-audio.addEventListener("playing",()=>{clearTimeout(timer);timer=setTimeout(stopClip,Math.max(0,(limit-audio.currentTime)*1000));});
+function scheduleStop(){
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+    if(audio.currentTime>=limit-.02)stopClip();
+    else if(!audio.paused)scheduleStop();
+  },Math.max(30,(limit-audio.currentTime)*1000));
+}
+audio.addEventListener("playing",scheduleStop);
 audio.addEventListener("pause",()=>setPlaying(false));
 audio.addEventListener("ended",()=>setPlaying(false));
 
@@ -660,6 +671,7 @@ function hist(type,text){
 function advance(){
   results[stage]="bad";stage++;if(stage>=4){$("hint").disabled=true;$("skip").textContent="Give up";}
   if(stage>=STEPS.length){finish(false);return;}
+  if(!visual()&&isPlaying()){limit=STEPS[stage];scheduleStop();}
   if(round.riddle)showRiddle();
   if(target==="cover")tileReveal();
   if(round.puzzle)$("line").textContent=lyricLine(round.puzzle,stage);

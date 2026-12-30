@@ -351,3 +351,20 @@ button,select{touch-action:manipulation}
  body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
  button,.brand{-webkit-user-select:none;user-select:none}
 }
+body{background:radial-gradient(ellipse at 14% 0,#e6e8ff,transparent 55%),#f4f5fa}
+.partyNav{display:flex;gap:9px;margin:18px 24px 0}
+.partyNav a{display:flex;align-items:center;justify-content:center;flex:1;gap:9px;padding:10px 4px;min-height:46px;color:white;font-weight:600;background:linear-gradient(110deg,#3233be,#6446de);border-radius:14px;text-decoration:none}
+.partyNav a:last-child{background:linear-gradient(110deg,#142941,#185965);color:#fff}
+.partyNav a:hover{filter:brightness(1.14)}
+.partyNav span{color:#94fff1;font-size:21px;line-height:1}
+.partyNav small{font-size:10px;color:#151935;background:#fce175;padding:3px 5px;border-radius:6px}
+.gameBar{margin-top:9px}
+.card,.settings,.stats{box-shadow:0 14px 34px #2226540b,0 3px 6px #20215906}
+.stage{background:radial-gradient(ellipse at 90% 100%,#c6f5fb88,transparent 65%),radial-gradient(ellipse at 16% 5%,#dfd5ff,transparent 68%),#e8edff}
+@media(max-width:600px){
+.partyNav{margin:10px 10px 0;gap:6px}
+.partyNav a{font-size:14px;gap:6px;min-height:43px;padding:8px 3px}
+.partyNav span{font-size:18px}
+.gameBar{margin-top:6px}
+.playing #signal i:nth-child(even){animation:none}
+}

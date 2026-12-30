@@ -1,0 +1,701 @@
+const $ = (id) => document.getElementById(id),
+  screen = $("screen");
+const board = new URLSearchParams(location.search).has("board"),
+  guest = !!location.hash;
+let remoteBoard,
+  activeTile,
+  revision = 0;
+let room = location.hash.slice(1),
+  key,
+  tracks = [],
+  songs = [],
+  snapshot,
+  offset = 0,
+  pollTimer,
+  clockTimer,
+  busy = false;
+const audio = new Audio();
+let audioURL, cutoff;
+const escape = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const error = (msg) => ($("error").textContent = msg);
+const message = (e) => error(e.message || "Please try again.");
+function script(src) {
+  return new Promise((ok, no) => {
+    const tag = document.createElement("script");
+    tag.src = src;
+    tag.onload = ok;
+    tag.onerror = () => no(Error("Reload to try again."));
+    document.head.append(tag);
+  });
+}
+function stop() {
+  audio.pause();
+  clearTimeout(cutoff);
+}
+function prepare(song) {
+  stop();
+  if (audioURL) URL.revokeObjectURL(audioURL);
+  audioURL = URL.createObjectURL(song.file);
+  audio.src = audioURL;
+}
+async function play(seconds) {
+  stop();
+  audio.currentTime = 0;
+  await audio.play();
+  cutoff = setTimeout(stop, seconds * 1000);
+}
+function readTags(file) {
+  return new Promise((resolve) => {
+    const fallback = setTimeout(() => resolve({}), 4000);
+    const finish = (v) => {
+      clearTimeout(fallback);
+      resolve(v);
+    };
+    try {
+      new jsmediatags.Reader(file)
+        .setTagsToRead(["artist", "title", "genre"])
+        .read({ onSuccess: (r) => finish(r.tags), onError: () => finish({}) });
+    } catch {
+      finish({});
+    }
+  });
+}
+async function addFiles() {
+  const files = Array.from($("songs").files);
+  if (!files.length) return;
+  $("songs").disabled = $("create").disabled = true;
+  error("");
+  const unique = new Map(tracks.map((t) => [t.id, t]));
+  for (let i = 0; i < files.length; i += 6) {
+    $("count").textContent =
+      "Reading " + Math.min(i + 6, files.length) + " / " + files.length + "…";
+    const tags = await Promise.all(files.slice(i, i + 6).map(readTags));
+    tags.forEach((tag, j) => {
+      const file = files[i + j],
+        parts = file.name.replace(/\.[^.]+$/, "").split(/\s+[-–—]\s+/);
+      const artist = String(
+        tag.artist || (parts.length > 1 ? parts[0] : "Unknown artist"),
+      )
+        .trim()
+        .slice(0, 180);
+      const title = String(
+        tag.title || (parts.length > 1 ? parts.slice(1).join(" - ") : parts[0]),
+      )
+        .trim()
+        .slice(0, 180);
+      const id = norm(artist) + "|" + norm(title);
+      const genre = String(tag.genre || genres.get(norm(artist)) || "Other");
+      if (title && artist)
+        unique.set(id, {
+          file,
+          artist,
+          title,
+          id,
+          genre,
+          arabic: arabic.has(norm(artist)) || /[\u0600-\u06ff]/.test(artist),
+        });
+    });
+  }
+  tracks = [...unique.values()];
+  $("songs").value = "";
+  $("songs").disabled = false;
+  $("create").disabled = !tracks.length;
+  $("count").textContent =
+    tracks.length + " unique songs · Add more files anytime before starting.";
+  if (board) options();
+}
+const genres = new Map(),
+  arabic = new Set();
+function categories() {
+  const groups = new Map();
+  for (const song of tracks) {
+    const group = song[$("group").value];
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(song);
+  }
+  return [...groups];
+}
+function options() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.gts_artists).map(norm);
+  } catch {}
+  $("selection").innerHTML =
+    "<p>Pick up to six categories. Your artist selections are checked where available.</p>" +
+    categories()
+      .map(
+        ([name, pool], i) =>
+          '<label><input type="checkbox" value="' +
+          i +
+          '" ' +
+          (saved
+            ? pool.some((t) => saved.includes(norm(t.artist)))
+            : i < 6
+              ? "checked"
+              : "") +
+          ">" +
+          escape(name) +
+          " (" +
+          pool.length +
+          ")</label>",
+      )
+      .join("");
+}
+function setupBoard() {
+  const groups = categories();
+  const chosen = $("random").checked
+    ? shuffled(groups).slice(0, 6)
+    : Array.from(
+        $("selection").querySelectorAll(":checked"),
+        (el) => groups[el.value],
+      );
+  if (!chosen.length || chosen.length > 6)
+    return error("Select one to six categories.");
+  $("setup").hidden = true;
+  error("");
+  const seconds = [30, 20, 10, 5, 2],
+    tiles = [];
+  const columns = chosen.map(([label, pool]) => {
+    const pick = shuffled(pool).slice(0, 5);
+    return (
+      '<div class="column"><h3>' +
+      escape(label) +
+      "</h3>" +
+      pick
+        .map((song, i) => {
+          const level =
+            pick.length === 1 ? 0 : Math.round((i * 4) / (pick.length - 1));
+          const id =
+            tiles.push({
+              song,
+              points: (level + 1) * 100,
+              sec: seconds[level],
+              label,
+            }) - 1;
+          return (
+            '<button data-id="' +
+            id +
+            '">' +
+            (level + 1) * 100 +
+            "<small>" +
+            seconds[level] +
+            " sec</small></button>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  });
+  let turn = 0,
+    left = tiles.length,
+    scores = [0, 0];
+  if ($("race").checked) {
+    $("setup").hidden = false;
+    remoteBoard = { tiles, columns };
+    return createRoom(tiles.length);
+  }
+  function draw() {
+    const winner =
+      scores[0] === scores[1]
+        ? "Tie game"
+        : "Team " + (scores[0] > scores[1] ? 1 : 2) + " wins!";
+    screen.innerHTML =
+      '<div class="teams"><span>Team 1 <b>' +
+      scores[0] +
+      "</b></span><strong>" +
+      (left ? "Team " + (turn + 1) + " picks" : winner) +
+      "</strong><span>Team 2 <b>" +
+      scores[1] +
+      "</b></span></div>" +
+      (left
+        ? '<div class="board">' +
+          columns.join("") +
+          "</div><p>Pick a value and name the song. One guess per tile.</p>"
+        : "<h1>" + winner + '</h1><button id="again">New board</button>');
+    if (!left) {
+      $("again").onclick = () => {
+        screen.replaceChildren();
+        $("setup").hidden = false;
+      };
+      return;
+    }
+    for (const b of screen.querySelectorAll("[data-id]")) {
+      const tile = tiles[b.dataset.id];
+      if (tile.used) {
+        b.disabled = true;
+        b.textContent = tile.used;
+      } else b.onclick = () => clue(tile);
+    }
+  }
+  function clue(tile) {
+    const { song, sec, points, label } = tile;
+    prepare(song);
+    screen.innerHTML =
+      '<div class="eyebrow">Team ' +
+      (turn + 1) +
+      " · " +
+      points +
+      " points</div><h1>" +
+      escape(label) +
+      '</h1><div class="card"><button class="alt" id="play">▶ Play ' +
+      sec +
+      ' seconds</button><form><input id="guess" dir="auto" aria-label="Title" placeholder="Song title" maxlength="180" required autocomplete="off"><button>Lock in</button></form><button class="plain" id="pass">Pass</button></div>';
+    const listen = () => {
+      error("");
+      play(sec).catch(() => error("Cannot play this file. Try again or pass."));
+    };
+    $("play").onclick = listen;
+    listen();
+    function resolve(win) {
+      stop();
+      error("");
+      tile.used = win ? "T" + (turn + 1) + " ✓" : "×";
+      left--;
+      if (win) scores[turn] += points;
+      screen.innerHTML =
+        '<div class="eyebrow">Team ' +
+        (turn + 1) +
+        (win ? " · +" + points + " points" : " · No points") +
+        "</div><h1>" +
+        escape(song.title) +
+        "</h1><p>" +
+        escape(song.artist) +
+        '</p><button id="return">' +
+        (left ? "Back to board" : "Final scores") +
+        "</button>";
+      turn = 1 - turn;
+      $("return").onclick = draw;
+    }
+    $("pass").onclick = () => resolve(false);
+    screen.querySelector("form").onsubmit = (e) => {
+      e.preventDefault();
+      resolve(isMatch($("guess").value, [song.title], song.arabic));
+    };
+  }
+  draw();
+}
+
+async function api(action, body = {}) {
+  const sent = Date.now();
+  const res = await fetch("/.netlify/functions/room", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ room, key, action, ...body }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = await res.json();
+  if (!res.ok) throw Error(data.error || "Connection interrupted");
+  offset = data.now - (sent + Date.now()) / 2;
+  return data;
+}
+async function request(action, body) {
+  if (busy) return;
+  const version = ++revision;
+  busy = action !== "poll";
+  clearTimeout(pollTimer);
+  error("");
+  try {
+    const data = await api(action, body);
+    if (revision !== version) return;
+    if (action === "guess" && data.teams && $("draft")) $("draft").value = "";
+    render(data);
+  } catch (e) {
+    if (revision !== version) return;
+    if (action === "start") stop();
+    message(e);
+  } finally {
+    if (revision !== version) return;
+    busy = false;
+    schedule();
+  }
+}
+function schedule() {
+  clearTimeout(pollTimer);
+  const s = snapshot;
+  if (!s || s.state === "final" || (!guest && s.state === "reveal")) return;
+  const wait =
+    s.state === "listen" || s.state === "guess"
+      ? Math.min(
+          s.teams ? 1800 : 50000,
+          Math.max(400, s.end - Date.now() - offset + 120),
+        )
+      : 1500;
+  pollTimer = setTimeout(() => request("poll"), wait);
+}
+function teamBar(s) {
+  if (!s.teams) return "";
+  const [a, b] = s.totals;
+  return (
+    '<div class="teams"><span>Team 1 <b>' +
+    a +
+    "</b></span><strong>" +
+    (s.state === "final"
+      ? a === b
+        ? "Tie game"
+        : a > b
+          ? "Team 1 wins!"
+          : "Team 2 wins!"
+      : guest
+        ? "Team " + s.team
+        : "Team race") +
+    "</strong><span>Team 2 <b>" +
+    b +
+    "</b></span></div>"
+  );
+}
+const playerName = (p) => (p.team ? "T" + p.team + " · " : "") + escape(p.name);
+function podium(s) {
+  return (
+    '<div class="eyebrow">Final scores · ' +
+    s.n +
+    ' rounds</div><h1>Hall of fame</h1><div class="podium">' +
+    [1, 0, 2]
+      .filter((i) => s.players[i])
+      .map((i) => {
+        const p = s.players[i];
+        return (
+          '<div class="rank r' +
+          i +
+          '"><b>' +
+          escape(p.name) +
+          "</b><small>" +
+          p.score +
+          " pts</small><strong>" +
+          (i + 1) +
+          "</strong></div>"
+        );
+      })
+      .join("") +
+    '</div><div class="results">' +
+    s.players
+      .map(
+        (p, i) =>
+          "<article" +
+          (p.name === s.me ? ' class="me"' : "") +
+          "><div><b>#" +
+          (i + 1) +
+          " " +
+          playerName(p) +
+          "</b><strong>" +
+          p.score +
+          " pts</strong></div><div><em>" +
+          p.badge[0] +
+          "</em><small>" +
+          p.hits +
+          " / " +
+          s.n +
+          " correct</small></div><small>" +
+          p.badge[1] +
+          "</small></article>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function render(s) {
+  const prev = snapshot;
+  snapshot = s;
+  $("setup").hidden = true;
+  if (guest) localStorage.setItem("couch:" + room, key);
+  if (s.state === "lobby") {
+    if (prev?.state === "lobby" && prev.players.length === s.players.length)
+      return;
+    const url = location.origin + location.pathname + "#" + room;
+    screen.innerHTML =
+      '<div class="lobby"><div><div class="eyebrow">' +
+      s.goal +
+      " rounds · " +
+      (s.teams ? "Team race" : "Free for all") +
+      "</div><h1>" +
+      (guest ? "You’re in!" : "Scan to join") +
+      "</h1><p>" +
+      (guest
+        ? s.teams
+          ? "Listen to the TV. Keep guessing until your team scores. Misses cost 3 seconds."
+          : "Listen to the TV. Draft your answer while it plays. Submit when the clock turns green."
+        : "Use your phone camera. One name per player.") +
+      "</p>" +
+      '<div class="chips">' +
+      s.players.map((p) => "<span>" + playerName(p) + "</span>").join("") +
+      "</div>" +
+      (guest
+        ? "<p>Waiting for the host…</p>"
+        : '<button id="start" ' +
+          (s.players.length &&
+          (!s.teams || [1, 2].every((t) => s.players.some((p) => p.team === t)))
+            ? ""
+            : "disabled") +
+          ">Start game · " +
+          s.players.length +
+          " joined</button>") +
+      "</div>" +
+      (guest
+        ? ""
+        : '<div><div id="qr"></div><button id="copy" class="plain">Copy invite link</button></div>') +
+      "</div>";
+    if (!guest) {
+      const qr = qrcode(0, "M");
+      qr.addData(url);
+      qr.make();
+      $("qr").innerHTML = qr.createSvgTag({ scalable: true });
+      $("copy").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          $("copy").textContent = "Copied!";
+        } catch {
+          error(url);
+        }
+      };
+      $("start").onclick = remoteBoard ? pickTile : start;
+    }
+    return;
+  }
+  const header =
+    '<div id="liveTeams">' +
+    teamBar(s) +
+    '</div><div class="eyebrow">Round ' +
+    s.n +
+    " / " +
+    s.goal +
+    (guest ? " · " + escape(s.me) : "") +
+    "</div>";
+  if (s.state === "final" || s.state === "reveal") {
+    stop();
+    clearInterval(clockTimer);
+    if (prev?.state === s.state && prev.n === s.n) return;
+    const answer =
+      "<h2>" + escape(s.title) + "</h2><p>" + escape(s.artist) + "</p>";
+    screen.innerHTML =
+      s.state === "final"
+        ? teamBar(s) +
+          podium(s) +
+          "<p>Last song</p>" +
+          answer +
+          '<a class="exit" href="./">Back to game</a>'
+        : header +
+          answer +
+          '<div class="chips">' +
+          s.players
+            .map((p) => "<span>" + playerName(p) + " · +" + p.gain + "</span>")
+            .join("") +
+          "</div>" +
+          (guest
+            ? "<p>Waiting for the next track…</p>"
+            : '<button id="start">Play round ' +
+              (s.n + 1) +
+              '</button><button id="end" class="plain">End early</button>');
+    if ($("start")) {
+      $("start").onclick = remoteBoard ? pickTile : start;
+      $("end").onclick = () => {
+        if (confirm("Show final scores now?")) request("finish", { n: s.n });
+      };
+    }
+    return;
+  }
+  if (!prev || prev.n !== s.n) {
+    screen.innerHTML =
+      header +
+      '<div id="ring"><b id="clock"></b></div><h2 id="status"></h2>' +
+      (guest
+        ? '<form id="answer"><input maxlength="180" dir="auto" id="draft" required placeholder="Song title" aria-label="Song title" autocomplete="off" spellcheck="false"><button id="send" disabled>Lock in</button></form><p>' +
+          (s.teams
+            ? "Race the other team. A miss means a 3-second timeout."
+            : "One guess. Faster correct answers earn more points.") +
+          "</p>"
+        : "<p>" +
+          s.duration / 1000 +
+          " seconds of music · 15 more seconds to submit</p>");
+    if (guest)
+      $("answer").onsubmit = (e) => {
+        e.preventDefault();
+        if (!$("send").disabled && !busy)
+          request("guess", { text: $("draft").value, n: s.n });
+      };
+  }
+  $("liveTeams").innerHTML = teamBar(s);
+  function tick() {
+    const now = Date.now() + offset,
+      listen = now < s.open,
+      left = Math.max(0, (listen ? s.open : s.end) - now);
+    if (!listen && !guest) stop();
+    $("clock").textContent = Math.ceil(left / 1000);
+    $("ring").classList.toggle("go", !listen);
+    $("ring").style.setProperty(
+      "--arc",
+      left / (listen ? s.duration / 100 : 150) + "%",
+    );
+    const cooldown = Math.ceil((s.retry - now) / 1000);
+    $("status").textContent =
+      s.teams && s.locked
+        ? "Team scored ✓"
+        : s.teams && cooldown > 0
+          ? "Miss · retry in " + cooldown + "s"
+          : s.teams && listen
+            ? "Guess now!"
+            : listen
+              ? guest
+                ? "Listen & type"
+                : "Name the song"
+              : s.locked
+                ? "Guess locked ✓"
+                : left
+                  ? "Submit now!"
+                  : "Time’s up!";
+    if (guest) {
+      $("draft").disabled = s.locked || !left;
+      $("send").disabled =
+        (!s.teams && listen) || cooldown > 0 || s.locked || !left;
+      $("send").textContent = s.locked
+        ? "Sent ✓"
+        : !s.teams && listen
+          ? "Opens after music"
+          : "Lock in";
+    }
+    if (!left) clearInterval(clockTimer);
+  }
+  clearInterval(clockTimer);
+  clockTimer = setInterval(tick, 125);
+  tick();
+}
+function pickTile() {
+  revision++;
+  clearTimeout(pollTimer);
+  screen.innerHTML =
+    teamBar(snapshot) +
+    '<div class="eyebrow">Team ' +
+    ((snapshot.n % 2) + 1) +
+    ' picks</div><div class="board">' +
+    remoteBoard.columns.join("") +
+    "</div>";
+  for (const b of screen.querySelectorAll("[data-id]")) {
+    const tile = remoteBoard.tiles[b.dataset.id];
+    b.disabled = !!tile.used;
+    b.onclick = () => {
+      activeTile = tile;
+      start();
+    };
+  }
+}
+async function start() {
+  if (busy) return;
+  revision++;
+  clearTimeout(pollTimer);
+  const n = snapshot.n,
+    song = activeTile?.song || songs[n];
+  if ($("start")) $("start").disabled = true;
+  try {
+    prepare(song);
+    await play(activeTile?.sec || 30);
+    await request("start", {
+      n,
+      title: song.title,
+      artist: song.artist,
+      arabic: song.arabic,
+      value: activeTile?.points,
+      seconds: activeTile?.sec,
+    });
+    if (activeTile && snapshot.n > n) activeTile.used = true;
+  } catch {
+    error(
+      "This file could not play. Select a playable audio format or replace the track.",
+    );
+    if (songs.length > snapshot.goal) {
+      songs[n] = songs.pop();
+      error("Track replaced. Tap play again.");
+    }
+  }
+  if ($("start")) $("start").disabled = false;
+}
+async function createRoom(goal) {
+  if (busy) return;
+  room =
+    Date.now() + "-" + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  key = crypto.randomUUID();
+  songs = shuffled(tracks);
+  await request("create", { goal, teams: $("race").checked });
+}
+async function init() {
+  $("mode").textContent = board ? "Team Board" : "Couch Play";
+  if (guest) {
+    key = localStorage.getItem("couch:" + room) || crypto.randomUUID();
+    const info = await api("info");
+    screen.innerHTML =
+      '<div class="eyebrow">' +
+      (info.teams ? "Team race" : "Free for all") +
+      '</div><h1>Join the party</h1><form class="card"><input id="name" required maxlength="22" autocomplete="nickname" aria-label="Player name" placeholder="Your name" dir="auto">' +
+      (info.teams
+        ? '<label>Choose a team<select id="team"><option value="1">Team 1</option><option value="2">Team 2</option></select></label>'
+        : "") +
+      "<button>Join game</button></form>";
+    screen.querySelector("form").onsubmit = (e) => {
+      e.preventDefault();
+      request("join", {
+        name: $("name").value,
+        team: Number($("team")?.value),
+      });
+    };
+    if (localStorage.getItem("couch:" + room)) request("poll");
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && snapshot && snapshot.state !== "final")
+        request("poll");
+    });
+    return;
+  }
+  $("setup").hidden = false;
+  $("kicker").textContent = board
+    ? "Two teams · One board"
+    : "Free for all · Up to 20 players";
+  $("title").textContent = board ? "Pick your battle" : "Couch Play";
+  $("intro").textContent = board
+    ? "Take turns picking a category and naming the song."
+    : "Open on the TV. Friends scan a QR code, listen together for 30 seconds and get 15 seconds to answer on their phones.";
+  $(board ? "boardOptions" : "roomOptions").hidden = false;
+  $("rounds").value = localStorage.gts_length || "10";
+  $("rounds").onchange = () =>
+    ($("custom").hidden = $("rounds").value !== "-1");
+  $("random").onchange = () => ($("selection").hidden = $("random").checked);
+  $("group").onchange = options;
+  $("create").textContent = board ? "Build board" : "Open lobby";
+  $("create").onclick = async () => {
+    if (board) return setupBoard();
+    const value = Number($("rounds").value),
+      goal = value === -1 ? Number($("custom").value) : value || tracks.length;
+    if (!Number.isInteger(goal) || goal < 1 || goal > 100)
+      return error("Choose 1–100 rounds.");
+    if (goal > tracks.length)
+      return error("Add more tracks or select fewer rounds.");
+    remoteBoard = null;
+    await createRoom(goal);
+  };
+  $("race").onchange = () => {
+    $("rules").hidden = !$("race").checked;
+    if (!board)
+      $("kicker").textContent = $("race").checked
+        ? "Team race · Up to 20 players"
+        : "Free for all · Up to 20 players";
+  };
+  $("race").checked =
+    new URLSearchParams(location.search).has("teams") ||
+    localStorage.gts_teams === "true";
+  $("race").onchange();
+  $("songs").disabled = true;
+  await Promise.all([
+    script("vendor/tags.js"),
+    script("folders.js"),
+    script("vendor/qr.js"),
+  ]);
+  for (const [language, folders] of Object.entries(window.FOLDERS))
+    for (const [label, names] of Object.entries(folders))
+      for (const name of names) {
+        genres.set(norm(name), label);
+        if (language === "Arabic") arabic.add(norm(name));
+      }
+  $("songs").disabled = false;
+  $("songs").onchange = addFiles;
+}
+init().catch(message);

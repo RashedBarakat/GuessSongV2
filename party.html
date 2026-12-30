@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Party • Guess the Song</title>
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#111232" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="manifest" href="game.webmanifest" />
+    <link rel="stylesheet" href="party.css" />
+  </head>
+  <body>
+    <header>
+      <a href="./"
+        ><img src="icon-180.png" alt="" width="36" height="36" /> Guess the
+        Song</a
+      ><span id="mode"></span>
+    </header>
+    <main>
+      <section id="setup" hidden>
+        <div class="eyebrow" id="kicker"></div>
+        <h1 id="title"></h1>
+        <p id="intro"></p>
+        <div class="card">
+          <label class="upload"
+            >＋ Choose music files<input
+              type="file"
+              id="songs"
+              accept="audio/*,.m4a,.mp3,.wav,.flac,.ogg"
+              multiple
+          /></label>
+          <p id="count">
+            Select multiple songs. Use tags or filenames like Artist -
+            Title.mp3. Tracks stay on this device.
+          </p>
+          <label id="raceLabel"
+            ><input type="checkbox" id="race" /> Team race · Join by QR</label
+          >
+          <p id="rules" hidden>
+            Pick a team on your phone. Guess during playback and for 15 seconds
+            after. Misses cost 3 seconds. First team scores full points, second
+            scores half.
+          </p>
+          <div id="boardOptions" hidden>
+            <label
+              >Categories<select id="group">
+                <option value="artist">Artist</option>
+                <option value="genre">Genre</option>
+              </select></label
+            >
+            <label
+              ><input type="checkbox" id="random" checked /> Random
+              categories</label
+            >
+            <div id="selection" hidden></div>
+            <p>
+              Each category gets up to five clues. Higher values give you
+              shorter clips, from 30 seconds down to 2.
+            </p>
+          </div>
+          <div id="roomOptions" hidden>
+            <label
+              >Rounds<select id="rounds">
+                <option>10</option>
+                <option>50</option>
+                <option>100</option>
+                <option value="0">All tracks</option>
+                <option value="-1">Custom</option>
+              </select></label
+            >
+            <input
+              id="custom"
+              hidden
+              type="number"
+              min="1"
+              max="100"
+              value="5"
+              aria-label="Custom rounds"
+            />
+            <p>
+              Room data includes player names, scores and song titles. Rooms
+              expire after six hours.
+            </p>
+          </div>
+          <button id="create" disabled>Open lobby</button>
+        </div>
+      </section>
+      <section id="screen" aria-live="polite"></section>
+      <p id="error" role="status"></p>
+    </main>
+    <script src="catalog.js"></script>
+    <script type="module" src="party.js"></script>
+  </body>
+</html>
