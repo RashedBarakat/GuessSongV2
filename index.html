@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5fa">
+<link rel="manifest" href="game.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Guess Song">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Guess the Song</title>
 <link rel="preconnect" href="https://cdnt-preview.dzcdn.net">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,7 +33,12 @@
   </header>
 
   <section class="card">
-    <button id="changeMode" aria-haspopup="dialog"><i data-icon="audio"></i><span id="modeName">Classic</span><small>Change mode ⌄</small></button>
+    <div class="gameBar"><button id="changeMode" aria-haspopup="dialog"><i data-icon="audio"></i><span id="modeName">Classic</span><small>Change mode ⌄</small></button>
+      <button id="teamToggle" aria-pressed="false" aria-label="Team mode"><i data-icon="artists"></i>Teams</button>
+    </div>
+    <div id="teams" hidden aria-live="polite">
+      <div>Team 1 <b id="one"></b></div><strong id="turn"></strong><div>Team 2 <b id="two"></b></div>
+    </div>
     <div class="runline"><span id="position"></span><div id="dots"></div><button id="summary"><i data-icon="history"></i> Recap</button></div>
     <div class="stage">
       <div id="backdrop"></div>
@@ -70,7 +82,7 @@
 
   <aside>
     <section class="stats">
-      <div class="stat points"><small>Score</small><b id="score">0</b><span>pts</span></div>
+      <div class="stat points"><small id="scoreLabel">Score</small><b id="score">0</b><span>pts</span></div>
       <svg class="swirl" viewBox="0 0 175 112" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.15" transform="rotate(-29 110 45)" id="rings"></g><path fill="#ffda57" d="M96 15 Q99 41 122 42 Q100 48 99 69 Q94 45 73 44 Q95 39 96 15Z"/><path fill="#fff" d="M62 9 Q64 20 75 21 Q65 23 64 34 Q61 23 51 22 Q62 20 62 9Z"/></svg>
       <div class="stat"><small><i data-icon="bolt"></i>Streak</small><b id="streak">0</b></div>
       <div class="stat"><small><i data-icon="cup"></i>Best</small><b id="best">0</b></div>
@@ -107,6 +119,8 @@
 <dialog id="help">
   <h2>How to play</h2>
   <ol>
+    <li>Tap <b>Teams</b> to compete on one device. Alternate after each round in any game. Both teams share the round limit. The highest score wins. Streaks count consecutive correct rounds across both teams.</li>
+    <li>On iPhone, open in Safari and tap Share → Add to Home Screen. Enable Open as Web App and tap Add.</li>
     <li>Tap <b>Artists</b> to choose who you want to hear.</li>
     <li>Press <b>Play</b> to hear a short clip of a mystery song.</li>
     <li>Guess in Arabic, Arabizi or English. For حبيبي, try 7abibi or habiby.</li>
@@ -278,6 +292,7 @@ async function loadSource(s){
 }
 
 const cover=t=>(t&&t.album&&(t.album.cover_xl||t.album.cover_big||t.album.cover_medium))||"";
+let teams=store.get("teams",false)===true;
 let generation=0, log=[], seen=new Set();
 let era=store.get("era",0),target=store.get("target","title");
 function syncSettings(){
@@ -295,7 +310,24 @@ if(!options.includes(goal))goal=10;
 if(!targets.includes(target))target="title";
 if(!audioModes.includes(mode))mode="classic";
 const complete=()=>goal>0&&log.length>=goal;
+function showTeams(){
+  $("teamToggle").setAttribute("aria-pressed",String(teams));
+  $("teams").hidden=!teams;
+  $("scoreLabel").textContent=teams?"Combined":"Score";
+  if(!teams)return;
+  const {scores,result,current}=teamStandings(log,complete());
+  ["one","two"].forEach((id,i)=>{
+    $(id).textContent=scores[i];
+    $(id).parentElement.classList.toggle("current",!complete()&&i===current);
+  });
+  $("turn").textContent=complete()?result:"Team "+(current+1)+(done?" next":"'s turn");
+}
+$("teamToggle").onclick=()=>{
+  if(log.length&&!confirm("Switch to "+(teams?"solo":"team")+" play and start a new run? This resets the current score and streak."))return;
+  teams=!teams;store.set("teams",teams);resetRun();
+};
 function showProgress(){
+  showTeams();
   $("length").value=goal;syncSettings();
   $("position").textContent=complete()?"Run complete":"Round "+(log.length+(done?0:1))+" / "+(goal||"∞");
   $("dots").replaceChildren();
@@ -378,11 +410,11 @@ try{
     if(targets.includes(saved.target))target=saved.target;
     if(options.includes(saved.goal))goal=saved.goal;
     if(audioModes.includes(saved.mode))mode=saved.mode;
-    log=saved.log;seen=new Set(saved.keys);score=saved.score;streak=saved.streak;
+    teams=saved.teams===true;log=saved.log;seen=new Set(saved.keys);score=saved.score;streak=saved.streak;
   }
 }catch{}
 function saveRun(){
-  try{sessionStorage.setItem("gts_run",JSON.stringify({keys:[...seen],log,score,streak,goal,mode,era,target}));}catch{}
+  try{sessionStorage.setItem("gts_run",JSON.stringify({keys:[...seen],log,teams,score,streak,goal,mode,era,target}));}catch{}
   showProgress();
 }
 function recap(){
@@ -390,10 +422,15 @@ function recap(){
   $("recapTitle").textContent=set.filter(r=>r.win).length+" of "+set.length+" guessed";
   $("total").textContent=set.reduce((a,r)=>a+r.points,0)+" / "+set.length*5+" points"+(complete()?" · Challenge complete":" so far");
   $("tracklist").replaceChildren();
-  for(const r of set){
+  if(teams){
+    const {scores,result}=teamStandings(log,complete());
+    $("recapTitle").textContent=result;
+    $("total").textContent="Team 1 · "+scores[0]+" pts   /   Team 2 · "+scores[1]+" pts";
+  }
+  for(const [i,r] of set.entries()){
     const li=document.createElement("li"),points=document.createElement("b");
     points.textContent=r.win?"+"+r.points:"×";
-    li.append(points,r.title+" · "+r.artist);$("tracklist").append(li);
+    li.append(points,(teams?"Team "+(i%2+1)+" · ":"")+r.title+" · "+r.artist);$("tracklist").append(li);
   }
   $("recap").showModal();
 }
@@ -401,6 +438,9 @@ $("summary").onclick=recap;
 $("resume").onclick=()=>$("recap").close();
 $("restart").onclick=()=>{
   if(log.length&&!confirm("Start a new run? Your score and streak will reset. Your best streak and lifetime plays stay saved."))return;
+  resetRun();
+};
+function resetRun(){
   rebuild();seen.clear();unavailable.clear();log=[];score=streak=0;saveRun();renderStats();newRound();
 };
 $("hint").onclick=()=>{
@@ -430,7 +470,7 @@ async function newRound(){
   if(complete()){
     $("disc").classList.remove("loading");
     $("mystery").textContent="CHALLENGE COMPLETE";
-    $("playLbl").textContent=score+" / "+goal*5+" points";
+    $("playLbl").textContent=teams?teamStandings(log,complete()).result:score+" / "+goal*5+" points";
     setMsg("Choose a longer challenge or start a new run.","ok");
     $("next").textContent="View results";$("next").disabled=false;
     return;
@@ -626,6 +666,7 @@ function advance(){
   drawBars(results);updatePlay();
 }
 function finish(win){
+  if(done||!round)return;
   done=true;clearTimeout(timer);audio.pause();
   document.body.classList.remove("lyricRound");$("clue").hidden=true;
   const gained=STEPS.length-stage;
@@ -637,6 +678,7 @@ function finish(win){
   log.push({title:target==="cover"?round.track.album.title:titles||titleOf(round.track),artist:performers,win,points:win?gained:0});
   saveRun();
   if(complete())$("next").textContent="View results";
+  else if(teams)$("next").textContent="Team "+(log.length%2+1)+" →";
   played++;if(streak>best)best=streak;store.set("best",best);store.set("played",played);
   drawBars(results);
   const t=round.track, year=yearOf(t)||"";
@@ -649,6 +691,7 @@ function finish(win){
   $("disc").classList.add("revealed",win?"win":"lose");
   $("mystery").style.display="none";$("reveal").classList.add("show");$("eq").style.display="none";
   setMsg(win?`🎉 Correct! Got it in ${stage+1} ${stage?"tries":"try"} · +${gained} pts`:"😢 Out of tries — here's the song:",win?"ok":"bad");
+  if(teams)$("msg").textContent="Team "+((log.length-1)%2+1)+" · "+$("msg").textContent;
   renderStats(win?["score","streak","best","played"]:["streak","played"]);
   if(win){pop("score","+"+gained);confetti();sfx("win");}else sfx("lose");
   $("next").disabled=false;$("guess").disabled=true;$("go").disabled=true;$("skip").disabled=true;

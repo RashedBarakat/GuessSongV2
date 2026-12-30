@@ -176,3 +176,15 @@ test("vocal presets select the correct answer type and restore the matching labe
   assert.equal(modes.presetSettings("artist").mode,"classic");
   assert.equal(modes.presetId("choice","vocals"),"choice");
 });
+
+test("teams alternate even after misses and report leads, wins and ties",()=>{
+  const rounds=[5,0,2,4].map(points=>({points}));
+  assert.equal(modes.teamStandings([],false).current,0);
+  assert.equal(modes.teamStandings(rounds.slice(0,3),false).current,1);
+  assert.equal(modes.teamStandings(rounds,false).result,"Team 1 leads");
+  const final=modes.teamStandings(rounds,true);
+  assert.equal(final.result,"Team 1 wins!");
+  assert.deepEqual([...final.scores],[7,4]);
+  assert.equal(modes.teamStandings(rounds.reverse(),true).result,"Team 2 wins!");
+  assert.equal(modes.teamStandings([{points:3},{points:3}],true).result,"Tie game");
+});

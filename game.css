@@ -322,3 +322,32 @@ body:is([data-puzzle=choice],[data-puzzle=timeline]) .entry,body[data-puzzle=tim
  #coverBoard{width:min(174px,68%)}#choices button{padding:7px;font-size:14px}
  #line{font-size:20px;margin-top:10px}#clue{padding:10px 16px}#dateBoard button{font-size:14px}
 }
+.gameBar{display:flex;margin:18px 24px 0;gap:8px}
+.gameBar #changeMode{margin:0;flex:1}
+#teamToggle{border-radius:13px;background:#f3f4f9;color:#464e69;padding:0 14px;min-height:44px}
+#teamToggle[aria-pressed=true]{background:var(--acc);color:white}
+#teams:not([hidden]){display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:12px 24px 0;font-size:14px;text-align:center}
+#teams div{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:8px 12px;border-radius:12px;background:#f4f5fa;font-weight:600}
+#teams b{font-size:20px}
+#teams .current{background:#303dc7;color:white}
+#teams .current:last-child{background:#08765e}
+#teams strong{font-size:13px}
+.card .runline{padding:13px 28px;min-height:0}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);min-height:100dvh}
+button,select{touch-action:manipulation}
+@media(max-width:600px){
+ .gameBar{margin:10px 10px 0;gap:6px}
+ #teamToggle{padding:0 10px;font-size:14px;gap:5px}
+ #changeMode small{font-size:0}
+ #changeMode small:after{content:"⌄";font-size:16px}
+ #teams:not([hidden]){margin:9px 10px 0;gap:6px;font-size:13px}
+ #teams div{padding:6px 8px}
+ #teams b{font-size:17px}
+ #teams strong{font-size:12px}
+ .card .runline{padding:10px 15px}
+ input,select,.settings select{font-size:16px}
+}
+@media(display-mode:standalone){
+ body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
+ button,.brand{-webkit-user-select:none;user-select:none}
+}

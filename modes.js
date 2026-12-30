@@ -344,3 +344,11 @@ function extraReveal(){
   }
   if(mode==="reverse"||target==="double")audio.src=round.track.preview;
 }
+
+// Each completed round belongs to one team, even when it scored zero.
+function teamStandings(log,finished){
+  const scores=[0,0];
+  log.forEach((r,i)=>scores[i%2]+=r.points);
+  const result=scores[0]===scores[1]?"Tie game":"Team "+(scores[0]>scores[1]?1:2)+(finished?" wins!":" leads");
+  return {scores,result,current:log.length%2};
+}
