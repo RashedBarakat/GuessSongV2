@@ -18,20 +18,71 @@ function menuGroups() {
   }
   const groups = new Map();
   for (const name of names) {
-    const label =
-      $("group").value === "artist" ? name : byArtist.get(name) || "Other";
+    const label = byArtist.get(name) || "Other";
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label).push(name);
   }
-  return [...groups].map(([name, artists]) => [
-    name,
+  const entries = names.map((a) => [a, [a]]).concat([...groups]);
+  return entries.map(([label, artists]) => [
+    label,
     Array(
       Math.min(
         5,
-        artists.reduce((n, a) => n + counts[a], 0),
+        artists.reduce((sum, a) => sum + counts[a], 0),
       ),
     ).fill({ artists }),
   ]);
+}
+function mixedColumns(groups, n) {
+  const artist = shuffled(groups.slice(0, n)),
+    genre = shuffled(groups.slice(n));
+  const picks = [];
+  while (picks.length < 6 && (artist.length || genre.length)) {
+    if (artist.length) picks.push(artist.pop());
+    if (genre.length && picks.length < 6) picks.push(genre.pop());
+  }
+  return picks;
+}
+function chooseTile(tile, turn, balance, proceed) {
+  if (!tile.bonus || tile.wager != null || tile.free) return proceed();
+  screen.innerHTML =
+    '<div class="eyebrow">Team ' +
+    (turn + 1) +
+    ' · Hidden bonus</div><h1>Double or nothing</h1><form class="card" id="bet"><p>' +
+    escape(tile.label) +
+    " · " +
+    tile.points +
+    " point tile</p><strong>Balance · " +
+    balance +
+    " pts</strong>" +
+    (balance
+      ? '<label>Wager<input id="stake" type="number" inputmode="numeric" required min="0" max="' +
+        balance +
+        '" step="1" value="' +
+        Math.min(tile.points, balance) +
+        '"></label><div id="preview"></div><p>Miss and the other team can steal ' +
+        tile.points +
+        " points.</p><button>Confirm wager</button>"
+      : "<p>No points to risk yet. Play for " +
+        tile.points +
+        " points without a penalty.</p><button>Play tile</button>") +
+    "</form>";
+  if (balance) {
+    const preview = () => {
+      const value = $("stake").valueAsNumber;
+      $("preview").textContent = $("stake").validity.valid
+        ? "Win → " + (balance + value) + " · Miss → " + (balance - value)
+        : "Enter a whole number from 0 to " + balance;
+    };
+    $("stake").oninput = preview;
+    preview();
+  }
+  $("bet").onsubmit = (e) => {
+    e.preventDefault();
+    if (balance) tile.wager = $("stake").valueAsNumber;
+    else tile.free = true;
+    proceed();
+  };
 }
 function refreshMenu() {
   hostSelection = host.catalog();
@@ -58,14 +109,19 @@ function awaitRound(tile, onPlay) {
   clearTimeout(pollTimer);
   revision++;
   const label = tile
-    ? tile.label + " · " + tile.points + " pts"
+    ? tile.label + " · " + (tile.wager ?? tile.points) + " pts"
     : "Round " + (snapshot.n + 1) + " / " + snapshot.goal;
   screen.innerHTML =
     '<div class="eyebrow">' +
     escape(label) +
     '</div><h2>Name the song</h2><p>Use Next song, then press Play when everyone is ready.</p><button class="plain" id="back">Back</button>';
   $("back").onclick = () => {
+    if (busy) return;
     host.close();
+    if (tile) {
+      delete tile.wager;
+      delete tile.free;
+    }
     if (remoteBoard) pickTile();
     else if (snapshot) {
       const previous = snapshot;
@@ -191,52 +247,28 @@ async function addFiles() {
 const genres = new Map(),
   arabic = new Set();
 function categories() {
-  const groups = new Map();
-  for (const song of tracks) {
-    const group = song[$("group").value];
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(song);
+  const artist = new Map(),
+    genre = new Map();
+  for (const song of shuffled(tracks)) {
+    const map = artist.size <= genre.size ? artist : genre;
+    const label = map === artist ? song.artist : song.genre;
+    if (!map.has(label)) map.set(label, []);
+    map.get(label).push(song);
   }
-  return [...groups];
+  return mixedColumns([...artist, ...genre], artist.size);
 }
 function options() {
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.gts_artists).map(norm);
-  } catch {}
-  $("selection").innerHTML =
-    "<p>Pick up to six categories. Your artist selections are checked where available.</p>" +
-    categories()
-      .map(
-        ([name, pool], i) =>
-          '<label><input type="checkbox" value="' +
-          i +
-          '" ' +
-          (saved
-            ? pool.some((t) => saved.includes(norm(t.artist)))
-            : i < 6
-              ? "checked"
-              : "") +
-          ">" +
-          escape(name) +
-          " (" +
-          pool.length +
-          ")</label>",
-      )
-      .join("");
+  $("selection").textContent = "Artists and genres from your files";
 }
 function setupBoard() {
   const groups = host ? menuGroups() : categories();
   const chosen = host
-    ? groups.length > 6 || $("random").checked
-      ? shuffled(groups).slice(0, 6)
-      : groups
-    : $("random").checked
-      ? shuffled(groups).slice(0, 6)
-      : Array.from(
-          $("selection").querySelectorAll(":checked"),
-          (el) => groups[el.value],
-        );
+    ? mixedColumns(
+        groups,
+        ($("random").checked ? hostSelection.all : hostSelection.artists)
+          .length,
+      )
+    : shuffled(groups).slice(0, 6);
   if (!chosen.length || chosen.length > 6)
     return error("Select one to six categories.");
   $("setup").hidden = true;
@@ -274,6 +306,7 @@ function setupBoard() {
       "</div>"
     );
   });
+  for (const tile of shuffled(tiles).slice(0, 2)) tile.bonus = true;
   let turn = 0,
     left = tiles.length,
     scores = [0, 0];
@@ -298,7 +331,7 @@ function setupBoard() {
       (left
         ? '<div class="board">' +
           columns.join("") +
-          "</div><p>Pick a value and name the song. One guess per tile.</p>"
+          "</div><p>Pick a value and name the song. Miss and the other team can steal. Two hidden bonus tiles.</p>"
         : "<h1>" + winner + '</h1><button id="again">New board</button>');
     if (!left) {
       $("again").onclick = () => {
@@ -312,7 +345,9 @@ function setupBoard() {
       if (tile.used) {
         b.disabled = true;
         b.textContent = tile.used;
-      } else b.onclick = () => clue(tile);
+      } else
+        b.onclick = () =>
+          chooseTile(tile, turn, scores[turn], () => clue(tile));
     }
   }
   function clue(tile, song) {
@@ -328,7 +363,7 @@ function setupBoard() {
       '<div class="eyebrow">Team ' +
       (turn + 1) +
       " · " +
-      points +
+      (tile.wager ?? points) +
       " points</div><h1>" +
       escape(label) +
       '</h1><div class="card"><button class="alt" id="play">▶ Play ' +
@@ -341,17 +376,40 @@ function setupBoard() {
     $("play").onclick = listen;
     if (host) $("play").hidden = true;
     else listen();
+    let stealing = false;
     function resolve(win) {
+      if (!win && !stealing) {
+        scores[turn] -= tile.wager ?? 0;
+        stealing = true;
+        $("guess").value = "";
+        screen.querySelector(".eyebrow").textContent =
+          "Team " + (2 - turn) + " · Steal for " + points + " pts";
+        screen.querySelector("h1").textContent = "Steal the song";
+        $("pass").textContent = "Skip steal";
+        screen.querySelector("form button").textContent = "Steal";
+        $("guess").focus();
+        return;
+      }
       host?.close();
       stop();
       error("");
-      tile.used = win ? "T" + (turn + 1) + " ✓" : "×";
+      const player = stealing ? 1 - turn : turn;
+      const amount = stealing ? points : (tile.wager ?? points);
+      if (win) scores[player] += amount;
+      tile.used = win ? "T" + (player + 1) + " ✓" : "×";
       left--;
-      if (win) scores[turn] += points;
       screen.innerHTML =
-        '<div class="eyebrow">Team ' +
-        (turn + 1) +
-        (win ? " · +" + points + " points" : " · No points") +
+        '<div class="eyebrow">' +
+        (win
+          ? "Team " +
+            (player + 1) +
+            (stealing ? " stole " : " +") +
+            amount +
+            " pts"
+          : "No correct guesses") +
+        (stealing && tile.wager
+          ? " · Team " + (turn + 1) + " −" + tile.wager
+          : "") +
         "</div><h1>" +
         escape(song.title) +
         "</h1><p>" +
@@ -393,7 +451,7 @@ async function request(action, body) {
   try {
     const data = await api(action, body);
     if (revision !== version) return;
-    if (action === "guess" && data.teams && $("draft")) $("draft").value = "";
+    if (action === "guess" && !data.locked && $("draft")) $("draft").value = "";
     render(data);
   } catch (e) {
     if (revision !== version) return;
@@ -412,7 +470,7 @@ function schedule() {
   const wait =
     s.state === "listen" || s.state === "guess"
       ? Math.min(
-          s.teams ? 1800 : 50000,
+          guest ? 1600 : 900,
           Math.max(400, s.end - Date.now() - offset + 120),
         )
       : 1500;
@@ -502,14 +560,16 @@ function render(s) {
       '<div class="lobby"><div><div class="eyebrow">' +
       s.goal +
       (s.goal === 1 ? " round · " : " rounds · ") +
-      (s.teams ? "Team race" : "Free for all") +
+      (s.board ? "Team Board" : s.teams ? "Team race" : "Free for all") +
       "</div><h1>" +
       (guest ? "You’re in!" : "Scan to join") +
       "</h1><p>" +
       (guest
-        ? s.teams
-          ? "Listen to the TV. Keep guessing until your team scores. Misses cost 3 seconds."
-          : "Listen to the TV. Draft your answer while it plays. Submit when the clock turns green."
+        ? s.board
+          ? "Your team gets one answer. A miss gives the other team a steal."
+          : s.teams
+            ? "Listen to the TV. Keep guessing until your team scores. Misses cost 3 seconds."
+            : "Guess during the music and for 15 seconds after. Misses cost 3 seconds."
         : "Use your phone camera. One name per player.") +
       "</p>" +
       '<div class="chips">' +
@@ -582,6 +642,18 @@ function render(s) {
             : '<button id="start">Play round ' +
               (s.n + 1) +
               '</button><button id="end" class="plain">End early</button>');
+    if (s.correct || s.lost || s.locked) {
+      const notice = document.createElement("div");
+      notice.className = "eyebrow";
+      notice.textContent =
+        (s.correct
+          ? "Correct! Locked in ✓"
+          : s.locked
+            ? "Your team scored ✓"
+            : "") +
+        (s.lost ? "  Team " + s.owner + " lost " + s.lost + " pts" : "");
+      screen.prepend(notice);
+    }
     if ($("start")) {
       $("start").onclick = remoteBoard ? pickTile : start;
       $("end").onclick = () => {
@@ -597,12 +669,20 @@ function render(s) {
       (guest
         ? '<form id="answer"><input maxlength="180" dir="auto" id="draft" required placeholder="Song title" aria-label="Song title" autocomplete="off" spellcheck="false"><button id="send" disabled>Lock in</button></form><p>' +
           (s.teams
-            ? "Race the other team. A miss means a 3-second timeout."
-            : "One guess. Faster correct answers earn more points.") +
+            ? s.board
+              ? "One guess per team. Miss and the other team can steal."
+              : "Race the other team. A miss means a 3-second timeout."
+            : "Guess as often as you like. Misses cost 3 seconds. Faster answers earn more points.") +
           "</p>"
         : "<p>" +
           s.duration / 1000 +
           " seconds of music · 15 more seconds to submit</p>");
+    if (s.board && s.wager != null) {
+      const label = document.createElement("div");
+      label.className = "eyebrow";
+      label.textContent = "Team " + s.owner + " wagered " + s.wager + " pts";
+      $("ring").before(label);
+    }
     if (guest)
       $("answer").onsubmit = (e) => {
         e.preventDefault();
@@ -611,6 +691,7 @@ function render(s) {
       };
   }
   $("liveTeams").innerHTML = teamBar(s);
+
   function tick() {
     const now = Date.now() + offset,
       listen = now < s.open,
@@ -623,31 +704,32 @@ function render(s) {
       left / (listen ? s.duration / 100 : 150) + "%",
     );
     const cooldown = Math.ceil((s.retry - now) / 1000);
-    $("status").textContent =
-      s.teams && s.locked
-        ? "Team scored ✓"
-        : s.teams && cooldown > 0
-          ? "Miss · retry in " + cooldown + "s"
-          : s.teams && listen
-            ? "Guess now!"
-            : listen
-              ? guest
-                ? "Listen & type"
-                : "Name the song"
-              : s.locked
-                ? "Guess locked ✓"
-                : left
-                  ? "Submit now!"
-                  : "Time’s up!";
+    const waiting = s.board && guest && s.turn !== s.team;
+    $("status").textContent = s.correct
+      ? "Correct! Locked in ✓"
+      : s.locked
+        ? "Your team scored ✓"
+        : !left
+          ? "Time’s up!"
+          : s.board
+            ? (s.steal ? "Steal · " : "") + "Team " + s.turn + " to answer"
+            : cooldown > 0
+              ? "Miss · retry in " + cooldown + "s"
+              : listen
+                ? "Guess now!"
+                : "Last chance!";
     if (guest) {
-      $("draft").disabled = s.locked || !left;
-      $("send").disabled =
-        (!s.teams && listen) || cooldown > 0 || s.locked || !left;
+      $("draft").disabled = s.locked || waiting || !left;
+      $("send").disabled = waiting || cooldown > 0 || s.locked || !left;
       $("send").textContent = s.locked
-        ? "Sent ✓"
-        : !s.teams && listen
-          ? "Opens after music"
-          : "Lock in";
+        ? "Locked ✓"
+        : waiting
+          ? "Other team’s turn"
+          : cooldown > 0
+            ? "Retry in " + cooldown + "s"
+            : s.steal
+              ? "Steal"
+              : "Lock in";
     }
     if (!left) clearInterval(clockTimer);
   }
@@ -670,7 +752,8 @@ function pickTile() {
     b.disabled = !!tile.used;
     b.onclick = () => {
       activeTile = tile;
-      start();
+      const turn = snapshot.n % 2;
+      chooseTile(tile, turn, snapshot.totals[turn], start);
     };
   }
 }
@@ -683,6 +766,7 @@ async function start() {
         n,
         ...song,
         value: activeTile?.points,
+        wager: activeTile?.wager,
         seconds: activeTile?.sec,
       });
       if (snapshot.n > n) {
@@ -704,6 +788,7 @@ async function start() {
       artist: song.artist,
       arabic: song.arabic,
       value: activeTile?.points,
+      wager: activeTile?.wager,
       seconds: activeTile?.sec,
     });
     if (activeTile && snapshot.n > n) activeTile.used = true;
@@ -724,16 +809,17 @@ async function createRoom(goal) {
     Date.now() + "-" + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   key = crypto.randomUUID();
   songs = shuffled(tracks);
-  await request("create", { goal, teams: $("race").checked });
+  await request("create", { goal, board, teams: $("race").checked });
 }
 async function init() {
   $("mode").textContent = board ? "Team Board" : "Couch Play";
   if (guest) {
     key = localStorage.getItem("couch:" + room) || crypto.randomUUID();
     const info = await api("info");
+    if (info.board) $("mode").textContent = "Team Board";
     screen.innerHTML =
       '<div class="eyebrow">' +
-      (info.teams ? "Team race" : "Free for all") +
+      (info.board ? "Team Board" : info.teams ? "Team race" : "Free for all") +
       '</div><h1>Join the party</h1><form class="card"><input id="name" required maxlength="22" autocomplete="nickname" aria-label="Player name" placeholder="Your name" dir="auto">' +
       (info.teams
         ? '<label>Choose a team<select id="team"><option value="1">Team 1</option><option value="2">Team 2</option></select></label>'
@@ -776,7 +862,11 @@ async function init() {
   $("rounds").onchange = () =>
     ($("custom").hidden = $("rounds").value !== "-1");
   $("random").onchange = () => ($("selection").hidden = $("random").checked);
-  $("group").onchange = options;
+  if (board) {
+    $("rules").textContent =
+      "Each team has one shot per tile. The other team can steal after a miss.";
+    $("raceLabel").lastChild.textContent = " Join teams by QR";
+  }
   $("create").textContent = board ? "Build board" : "Open lobby";
   $("create").onclick = async () => {
     if (board) return setupBoard();
@@ -807,7 +897,7 @@ async function init() {
       : "Choose artists, open a lobby and scan the QR code to join from your phone.";
     $("pick").hidden = false;
     $("pick").onclick = () => host.choose(refreshMenu);
-    $("random").onchange = $("group").onchange = refreshMenu;
+    $("random").onchange = refreshMenu;
     $("rounds").querySelector('[value="0"]').remove();
     if (!$("rounds").value) $("rounds").value = "10";
     $("count").textContent = "Reading your artist selection…";

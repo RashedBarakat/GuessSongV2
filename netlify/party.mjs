@@ -7,26 +7,101 @@ const validText = (s, len) =>
 export function phase(r, now) {
   if (r.finished) return "final";
   if (!r.n) return "lobby";
-  if (now < r.open) return "listen";
-  if (now < r.end) return "guess";
+  const hits = r.players.filter((p) => p.round === r.n).length;
+  const over = r.board
+    ? hits > 0 || r.misses === 2
+    : hits === (r.teams ? 2 : r.players.length);
+  if (!over && now < r.end) return now < r.open ? "listen" : "guess";
   return r.n === r.goal ? "final" : "reveal";
 }
-function badge(p, n, i) {
-  if (!p.attempts)
-    return ["🛋️ Couch Furniture", "Thanks for keeping the sofa warm."];
-  if (!p.hits) return ["🫠 Wrong Playlist", "Somehow at a different party."];
-  if (p.hits === n)
-    return ["🔥 Music Addict", "Your brain has a shuffle button."];
-  if (p.time / p.hits > 10000)
-    return ["🐌 Slowpoke", "Was the answer coming by mail?"];
-  if (p.best < 2000)
-    return ["⚡ Human Shazam", "Suspiciously fast. We’re watching you."];
-  if (!i) return ["👑 Aux Royalty", "You control the car stereo now."];
-  if (p.hits === 1)
-    return ["🎯 One-Hit Wonder", "Already planning the reunion tour."];
-  if (p.hits * 2 >= n)
-    return ["🎧 Playlist Prophet", "Knows every chorus at karaoke."];
-  return ["🪩 Vibes Only", "Great energy. Questionable accuracy."];
+function totals(r) {
+  return [1, 2].map(
+    (t) =>
+      r.players.reduce((a, p) => a + (p.team === t ? p.points : 0), 0) -
+      (r.penalties?.[t - 1] || 0),
+  );
+}
+// Settle an expired wager exactly once when the next snapshot is written.
+// Read-only views derive the loss even if the host has not advanced yet.
+function loss(r, now) {
+  return r.board &&
+    r.wager != null &&
+    (r.misses || now >= r.end) &&
+    !r.players.some((p) => p.team === r.owner && p.round === r.n)
+    ? r.wager
+    : 0;
+}
+function awards(players, n) {
+  const used = new Set();
+  return players.map((p, i) => {
+    const choices = [
+      [!p.attempts, "🛋️ Couch Furniture", "Thanks for keeping the sofa warm."],
+      [
+        p.attempts && !p.hits,
+        "🫠 Wrong Playlist",
+        "Somehow at a different party.",
+      ],
+      [p.hits === n, "🔥 Music Addict", "Your brain has a shuffle button."],
+      [
+        p.time > 10000 * p.hits,
+        "🐌 Slowpoke",
+        "Was the answer coming by mail?",
+      ],
+      [
+        p.hits && p.best < 2000,
+        "⚡ Human Shazam",
+        "Suspiciously fast. We’re watching you.",
+      ],
+      [!i && p.hits, "👑 Aux Royalty", "You control the car stereo now."],
+      [p.hits === 1, "🎯 One-Hit Wonder", "Already planning the reunion tour."],
+      [
+        p.hits * 2 >= n,
+        "🎧 Playlist Prophet",
+        "Knows every chorus at karaoke.",
+      ],
+      [
+        p.attempts > p.hits + 3,
+        "🎲 Serial Guesser",
+        "Every song is a multiple choice question with infinite options.",
+      ],
+      [p.hits && p.hits === p.attempts, "🏹 Sniper", "Never wasted a shot."],
+      [p.hits > 1, "💿 Record Collector", "Stacking hits like vinyl."],
+      [!p.hits, "🪩 Vibes Only", "Great energy. Questionable accuracy."],
+      [
+        p.hits > 0,
+        "🧠 Deep Cut Detective",
+        "That title was in there somewhere.",
+      ],
+      [true, "🎤 Karaoke Menace", "The neighbors have a group chat about you."],
+      [true, "🥁 Air Drummer", "Please leave the coffee table alone."],
+      [true, "🪩 Disco Diplomat", "Keeping the peace on the dance floor."],
+      [true, "🎵 Hum Machine", "Lyrics sold separately."],
+      [true, "🍿 Snack Captain", "Probably here for the chips."],
+      [true, "🎸 Air Guitar Hero", "Zero strings attached."],
+      [
+        true,
+        "🎛️ Bass Inspector",
+        "Checking the speakers for structural damage.",
+      ],
+      [true, "📻 Radio Rebel", "Refuses to change stations."],
+      [true, "🕺 Backup Dancer", "The choreography was a choice."],
+      [true, "📀 Mixtape Mystic", "Still waiting for side B."],
+      [true, "🥷 Silent Disco Ninja", "Practiced in front of the mirror."],
+      [true, "🫡 Tour Manager", "Someone has to keep this circus moving."],
+      [true, "💅 Green Room Diva", "Where is your dressing room?"],
+      [true, "🎟️ Front Row Fan", "Paid for the whole seat. Used the edge."],
+      [true, "🎺 Brass Section", "Subtlety is overrated."],
+      [true, "🔊 Volume Criminal", "The walls are filing a complaint."],
+      [true, "🎼 Encore Enthusiast", "Already asking for another round."],
+      [true, "🌟 Festival Regular", "Has the wristbands to prove it."],
+      [true, "🪄 Stage Magician", "Made the evening disappear."],
+    ];
+    const [, title, comment] = choices.find(
+      ([ok, title]) => ok && !used.has(title),
+    );
+    used.add(title);
+    return [title, comment];
+  });
 }
 export function update(r, b, now, accepted) {
   const { action, key } = b;
@@ -40,6 +115,8 @@ export function update(r, b, now, accepted) {
     return {
       host: key,
       teams: b.teams === true,
+      board: b.teams === true && b.board === true,
+      penalties: [0, 0],
       goal: b.goal,
       n: 0,
       players: [],
@@ -74,43 +151,46 @@ export function update(r, b, now, accepted) {
       attempts: 0,
     });
   } else if (action === "guess") {
-    check(
-      p &&
-        b.n === r.n &&
-        (state === "guess" || (r.teams && state === "listen")),
-      "Answer window closed",
-    );
-    if (p.round === r.n) return null;
-    if (r.teams) {
-      if (r.players.some((x) => x.team === p.team && x.round === r.n))
-        return null;
-      check(!p.retry || now >= p.retry, "Wait three seconds");
-    }
+    check(p && b.n === r.n, "Wrong round");
+    if (
+      p.round === r.n ||
+      (r.teams && r.players.some((x) => x.team === p.team && x.round === r.n))
+    )
+      return null;
+    check(state === "guess" || state === "listen", "Answer window closed");
+    if (r.board) check(p.team === r.turn, "Wait for your team's turn");
+    check(!p.retry || now >= p.retry, "Wait three seconds");
     check(accepted !== undefined || validText(b.text, 180), "Enter your guess");
-    const ms = now - r.open + (r.teams ? r.duration : 0);
     p.attempts++;
-    if (!r.teams) p.round = r.n;
-    p.last = 0;
     if (accepted ?? catalog.isMatch(b.text, [r.title], r.arabic)) {
+      const ms = Math.max(0, now - r.open + r.duration);
       p.round = r.n;
-      p.last = r.teams ? r.value : 1000 - Math.floor(ms / 20);
-      if (r.teams) {
-        // A concurrent earlier submission may commit second. Order by arrival.
+      p.retry = 0;
+      if (r.board) p.last = r.misses ? r.value : (r.wager ?? r.value);
+      else if (r.teams) {
+        // Arrival order sets the team multiplier, elapsed time sets the base.
         p.at = now;
+        p.base = 1000 - Math.floor(ms / 100);
         const other = r.players.find((x) => x !== p && x.round === r.n);
+        p.last = p.base;
         if (other) {
-          if (other.at <= now) p.last = r.value / 2;
+          if (other.at <= now) p.last = Math.floor(p.base / 2);
           else {
-            other.last = r.value / 2;
-            other.points -= r.value / 2;
+            const half = Math.floor(other.base / 2);
+            other.points += half - other.last;
+            other.last = half;
           }
         }
-      }
+      } else p.last = 1000 - Math.floor(ms / 50);
       p.points += p.last;
       p.time += ms;
       p.best = Math.min(p.best ?? Infinity, ms);
       p.hits++;
-    } else if (r.teams) p.retry = now + 3000;
+    } else if (r.board) {
+      r.misses++;
+      r.turn = 3 - r.owner;
+      if (r.misses === 1) r.end = Math.max(r.end, now + 15000);
+    } else p.retry = now + 3000;
   } else if (action === "start" || action === "finish") {
     check(key === r.host, "Host only");
     check(
@@ -125,6 +205,19 @@ export function update(r, b, now, accepted) {
         validText(b.title, 180) && validText(b.artist, 180),
         "Missing track info",
       );
+      if (r.board) {
+        if (r.n) r.penalties[r.owner - 1] += loss(r, now);
+        r.owner = r.turn = (r.n % 2) + 1;
+        r.misses = 0;
+        r.wager = b.wager ?? null;
+        if (r.wager != null)
+          check(
+            Number.isSafeInteger(r.wager) &&
+              r.wager >= 0 &&
+              r.wager <= totals(r)[r.owner - 1],
+            "Invalid wager",
+          );
+      }
       r.n++;
       r.title = b.title;
       r.artist = b.artist;
@@ -159,17 +252,25 @@ export function view(r, key, now) {
       (a, b) => b.points - a.points || b.hits - a.hits || a.time - b.time,
     );
   const solved = players.filter((p) => p.round === r.n);
-  const totals = [1, 2].map((t) =>
-    players.reduce((a, p) => a + (p.team === t ? p.points : 0), 0),
-  );
+  const scores = totals(r);
+  const lost = loss(r, now);
+  if (lost) scores[r.owner - 1] -= lost;
+  const badges = state === "final" ? awards(players, r.n) : [];
   return {
     state,
     now,
+    correct: !!me && me.round === r.n,
+    board: r.board,
+    turn: r.turn,
+    owner: r.owner,
+    wager: r.wager,
+    steal: !!r.misses,
+    lost,
     teams: r.teams,
     team: me?.team,
     retry: me?.retry,
     duration: r.duration,
-    ...(r.teams ? { totals, solved: solved.map((p) => p.team) } : {}),
+    ...(r.teams ? { totals: scores, solved: solved.map((p) => p.team) } : {}),
     n: r.n,
     goal: r.goal,
     open: r.open,
@@ -184,7 +285,7 @@ export function view(r, key, now) {
       name: p.name,
       ...(reveal ? { gain: p.round === r.n ? p.last : 0 } : {}),
       ...(state === "final"
-        ? { score: p.points, hits: p.hits, badge: badge(p, r.n, i) }
+        ? { score: p.points, hits: p.hits, badge: badges[i] }
         : {}),
     })),
   };

@@ -395,3 +395,29 @@ small {
     gap: 8px;
   }
 }
+#bet strong {
+  font-size: 21px;
+  color: var(--lime);
+}
+#stake {
+  width: 55%;
+  font-variant-numeric: tabular-nums;
+}
+#preview {
+  background: #111232;
+  padding: 14px;
+  border-radius: 14px;
+  color: #ffdf77;
+  font-weight: 700;
+}
+#boardOptions {
+  display: grid;
+  gap: 14px;
+}
+#boardOptions strong {
+  color: #ffdf77;
+}
+#selection {
+  font-size: 14px;
+  color: var(--soft);
+}
